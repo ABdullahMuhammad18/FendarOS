@@ -38,9 +38,18 @@ systemsettings|Settings|systemsettings|System Settings
 firefox-esr|Web Browser||
 virt-manager|Virtual Machines|virt-manager|Virtual Machine Manager
 btop|Resource Monitor||
+org.kde.kate|Code Editor|kate|
+org.kde.kdeconnect.app|Phone Link||
+org.kde.kfind|Find Files|kfind|
+org.kde.khelpcenter|Help||
 org.kde.konqueror|HIDE||
-kfmclient_html|HIDE||
-kfmclient_dir|HIDE||
+konqbrowser|HIDE||
+org.kde.kdeconnect.sms|HIDE||
+org.kde.drkonqi.coredump.gui|HIDE||
+org.kde.kmenuedit|HIDE||
+kvantummanager|HIDE||
+display-im6.q16|HIDE||
+display-im7.q16|HIDE||
 '
 TITLES=""
 
@@ -63,7 +72,8 @@ while IFS='|' read -r id name domains aliases; do
     # In the [Desktop Entry] group only: new Name, no translated names, original
     # name added to Keywords so searching for it still works, and a marker.
     if [[ "$name" == HIDE ]]; then
-        # A second web browser (Konqueror) would only confuse: keep it installed, out of menus.
+        # Tools that would only clutter Start and the app grid (a second web browser,
+        # a crash log viewer, theme tools...): keep them installed, out of menus.
         awk -v mark="$MARK" -v orig="$orig" '
             /^\[/ { if (main) { print "NoDisplay=true"; print mark "=" orig } main = ($0 == "[Desktop Entry]"); print; next }
             main && /^NoDisplay=/ { next }

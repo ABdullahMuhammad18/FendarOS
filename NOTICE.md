@@ -17,6 +17,10 @@ still the original projects, credited in each app's About window:
 | System Info | Info Center (KDE) |
 | System Monitor | System Monitor (KDE) |
 | Text Editor | KWrite (KDE) |
+| Code Editor | Kate (KDE) |
+| Phone Link | KDE Connect (KDE) |
+| Find Files | KFind (KDE) |
+| Help | KDE Help Center |
 | Documents | Okular (KDE) |
 | Photos | Gwenview (KDE) |
 | Videos | Haruna |
