@@ -204,6 +204,47 @@ sh("id; uname -r; plasmashell --version; kwin_wayland --version")
 
 closeall = "pkill -f 'dolphin|konsole|systemsettings|kinfocenter|firefox|plasma-discover|virt-manager|kdialog|fendaros-welcome' ; true"
 
+
+def finish():
+    qemu.kill()
+    with open(os.path.join(OUT, "index.md"), "w") as f:
+        f.write("# FendarOS screenshots\n\n")
+        for name, title in shots:
+            f.write(f"- `{name}.png`: {title}\n")
+    say(f"==> {len(shots)} screenshots in {OUT}")
+
+
+if os.environ.get("TOUR_ONLY") == "diag":
+    # Facts about the live system that the UI work needs (printed into tour-serial.log).
+    say("==> Diagnostics")
+    sh("echo LANG=$LANG LANGUAGE=$LANGUAGE; locale | head -3")
+    sh("ls /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/; "
+       "dpkg -S /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml")
+    sh("ls /usr/share/sddm/themes/; ls /usr/bin/sddm*; cat /etc/sddm.conf.d/*.conf 2>/dev/null | head -20")
+    sh("ls /etc/pam.d/ | tr '\\n' ' '; echo; cat /etc/pam.d/kde-fingerprint /etc/pam.d/kde-smartcard 2>&1 | grep -v '^#'")
+    sh("dpkg -l | awk '/^ii/{print $2}' | grep -E 'fprint|accountsservice|pyqt6|pyside|qml6-module-(qtquick-effects|qt-labs|org-kde-kirigami)|kirigami|qml-module' | tr '\\n' ' '")
+    sh("ls /usr/lib/x86_64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/ | tr '\\n' ' '")
+    sh("ls /usr/lib/x86_64-linux-gnu/qt6/qml/QtQuick/ | tr '\\n' ' '; echo; ls /usr/lib/x86_64-linux-gnu/qt6/qml/Qt/labs/ | tr '\\n' ' '")
+    sh("cat /etc/apt/sources.list; head -50 /etc/apt/sources.list.d/* 2>/dev/null")
+    sh("flatpak remotes 2>&1")
+    bg("plasma-discover > /tmp/discover.log 2>&1", 45)
+    shot("diag-discover", "Discover")
+    sh("grep -v -i 'qml\\|kirigami\\|qt.svg\\|binding loop' /tmp/discover.log | tail -60", 20)
+    sh("pkill -f plasma-discover; sudo pkcon refresh 2>&1 | tail -15", 240)
+    sh("fwupdmgr get-devices --no-unreported-check 2>&1 | tail -8; sudo fwupdmgr refresh 2>&1 | tail -6", 180)
+    sh("qdbus6 org.kde.KWin /org/kde/KWin/InputDevice org.freedesktop.DBus.Introspectable.Introspect | head -60")
+    sh("dev=$(qdbus6 org.kde.KWin /org/kde/KWin/InputDevice org.kde.KWin.InputDeviceManager.devicesSysNames | head -1); "
+       "echo dev=$dev; qdbus6 org.kde.KWin /org/kde/KWin/InputDevice/$dev org.freedesktop.DBus.Introspectable.Introspect | grep -o 'property name=\"[a-zA-Z]*\" type=\"[a-z]*\" access=\"[a-z]*\"' | tr '\\n' ' '")
+    sh("qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.shortcutNames | tr '\\n' ' ' | head -c 6000")
+    sh("qdbus6 org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.allComponents | tr '\\n' ' '")
+    sh("grep -n -A2 -i 'spectacle\\|krunner\\|systemmonitor\\|dolphin\\|konsole' ~/.config/kglobalshortcutsrc | head -60")
+    sh("ls /usr/share/kglobalaccel/ | tr '\\n' ' '")
+    sh("grep -rl 'X-KDE-Shortcuts' /usr/share/applications | head; grep -h 'X-KDE-Shortcuts' /usr/share/applications/*.desktop")
+    sh("cat ~/.config/kcminputrc ~/.config/touchpadxlibinputrc 2>/dev/null | head -30")
+    sh("id; ls -la /var/lib/AccountsService/icons/ 2>&1; ls -la ~/.face* 2>&1")
+    finish()
+    sys.exit(0)
+
 # ---------------------------------------------------------------- desktop
 say("==> Desktop")
 shot("01-desktop-dark", "The desktop (dark): glass top bar and floating dock")
@@ -325,9 +366,4 @@ time.sleep(3)
 shot("28-login-screen", "Login screen")
 
 # ---------------------------------------------------------------- done
-qemu.kill()
-with open(os.path.join(OUT, "index.md"), "w") as f:
-    f.write("# FendarOS screenshots\n\n")
-    for name, title in shots:
-        f.write(f"- `{name}.png`: {title}\n")
-say(f"==> {len(shots)} screenshots in {OUT}")
+finish()

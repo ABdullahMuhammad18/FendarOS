@@ -1,0 +1,98 @@
+name: Diagnostics
+
+# Collects facts from the newest release (in a VM) and from a fresh Debian 13
+# container. Push to the "diag" branch to run. Results: "tour-diagnostics" pre-release.
+on:
+  push:
+    branches: [diag]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  debian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package facts on Debian 13
+        run: |
+          mkdir -p out
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -c '
+            apt-get update -qq
+            {
+            echo "== candidates"
+            apt-cache policy python3-pyqt6 python3-pyqt6.qtquick python3-pyside6.qtquick qml6-module-org-kde-kirigami qml6-module-qtquick-effects \
+              qml6-module-qt-labs-folderlistmodel accountsservice sddm sddm-theme-breeze kscreenlocker plasma-desktop-data plasma-workspace \
+              qml6-module-qtquick-shapes qml6-module-org-kde-plasma-components qml6-module-qt5compat-graphicaleffects qml-module-qtgraphicaleffects 2>&1 | grep -E "^[a-z0-9]|Candidate"
+            echo "== apt-file style"
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends plasma-desktop-data kscreenlocker sddm dolphin konsole plasma-discover \
+              systemsettings kinfocenter kwrite okular gwenview haruna ark kcalc spectacle partitionmanager kwalletmanager plasma-systemmonitor virt-manager >/dev/null 2>&1
+            dpkg -S /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
+            ls /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/
+            ls /usr/bin/sddm* /usr/lib/x86_64-linux-gnu/libexec/kscreenlocker_greet
+            ls /usr/share/sddm/themes/
+            for d in dolphin konsole plasma-discover kwrite okular gwenview haruna ark kcalc spectacle partitionmanager kwalletmanager plasma-systemmonitor systemsettings kinfocenter virt-manager; do
+              printf "%s: " $d; ls /usr/share/locale/de/LC_MESSAGES/$d.mo 2>&1 | tail -1
+            done
+            python3 - <<"PY"
+          import gettext, glob
+          want = ["Dolphin","Konsole","Discover","KWrite","Okular","Gwenview","Haruna","Ark","KCalc","Spectacle","Info Center","System Settings",
+                  "KDE Partition Manager","Partition Manager","Wallet Manager","KWalletManager","Virtual Machine Manager","System Monitor","Haruna Media Player"]
+          for mo in sorted(glob.glob("/usr/share/locale/de/LC_MESSAGES/*.mo")):
+              try:
+                  t = gettext.GNUTranslations(open(mo, "rb"))
+              except Exception as e:
+                  continue
+              for k in t._catalog:
+                  key = k[0] if isinstance(k, tuple) else k
+                  ctx, _, mid = key.rpartition("\x04")
+                  if mid in want:
+                      print(mo.split("/")[-1], repr(ctx), repr(mid))
+          PY
+            } > out/debian-facts.txt 2>&1
+          '
+          cat out/debian-facts.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: debian-facts, path: out/}
+
+  vm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the newest FendarOS ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
+          gh release download "$tag" --pattern 'FendarOS-*.iso*' --dir iso
+          cat $(ls iso/*.part* | sort) > fendaros.iso && rm -rf iso
+      - name: Tools and KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils xorriso >/dev/null
+          for i in 1 2 3; do pip install --quiet --no-cache-dir --retries 5 pillow && break; sleep 10; done
+      - name: Diagnostics in the live system
+        run: TOUR_ONLY=diag python3 tests/ui-tour.py fendaros.iso out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: vm-facts, path: out/}
+
+  publish:
+    needs: [debian, vm]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: all, merge-multiple: true}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls all
+          gh release delete tour-diagnostics --yes --cleanup-tag 2>/dev/null || true
+          gh release create tour-diagnostics all/* --prerelease --target "$GITHUB_SHA" --title "Diagnostics" --notes "Automatic facts for development."
