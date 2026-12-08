@@ -60,6 +60,10 @@ shot 06-login-typing
 kill $p 2>/dev/null; sleep 1
 
 step "Desktop"
+# Something for Control Center to show: a speaker (PulseAudio's dummy output)
+# and a pretend song playing.
+pulseaudio --start --exit-idle-time=-1 > "$OUT/pulseaudio.log" 2>&1 || true
+python3 "$(dirname "$0")/fake-player.py" > "$OUT/fake-player.log" 2>&1 &
 plasmashell > "$OUT/plasmashell.log" 2>&1 &
 sleep 30
 shot 10-desktop

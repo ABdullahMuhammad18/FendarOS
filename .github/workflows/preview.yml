@@ -51,7 +51,7 @@ jobs:
             set +x
             echo "install checks OK"
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-              xvfb xdotool imagemagick x11-utils dbus-x11 kwin-x11 libgl1-mesa-dri xauth >/dev/null
+              xvfb xdotool imagemagick x11-utils dbus-x11 kwin-x11 libgl1-mesa-dri xauth pulseaudio python3-dbus python3-gi >/dev/null
             bash tests/preview.sh preview
           '
       - name: Publish (public "preview" pre-release)

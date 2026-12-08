@@ -38,7 +38,7 @@ MouseArea {
         PC3.Label {
             visible: Plasmoid.configuration.showPercent
             text: root.percent + "%"
-            font.pixelSize: Math.round(Kirigami.Units.gridUnit * 0.68)
+            font.pixelSize: Kirigami.Theme.defaultFont.pixelSize
             font.weight: Font.Medium
             textFormat: Text.PlainText
         }
