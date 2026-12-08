@@ -26,7 +26,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq shellcheck python3-yaml desktop-file-utils plymouth plymouth-x11 plymouth-label xvfb imagemagick xdotool \
             libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 fonts-inter >/dev/null
-          pip install --quiet PySide6
+          for i in 1 2 3; do pip install --quiet --no-cache-dir --retries 5 PySide6 && break; sleep 10; done
       - name: Scripts, configs, layout, QML
         run: |
           tests/check.sh

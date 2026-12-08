@@ -13,13 +13,13 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: ui-tour
-  cancel-in-progress: true
-
 jobs:
   tour:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # job-level, so a skipped run (failed build) never cancels a running tour
+    concurrency:
+      group: ui-tour
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -41,7 +41,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 qemu-utils xorriso >/dev/null
-          pip install --quiet pillow
+          for i in 1 2 3; do pip install --quiet --no-cache-dir --retries 5 pillow && break; sleep 10; done
       - name: Take the screenshots
         run: python3 tests/ui-tour.py fendaros.iso screenshots
       - name: Publish them (public "screenshots" pre-release)
