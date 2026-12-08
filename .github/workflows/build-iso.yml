@@ -62,6 +62,8 @@ jobs:
             dpkg -s kde-plasma-desktop wine virt-manager ufw apparmor >/dev/null
             id -nG tester | grep -qw libvirt
             command -v howdy && python3 -c "import dlib, cv2; print(\"dlib\", dlib.__version__)"
+            for m in dlib_face_recognition_resnet_model_v1 mmod_human_face_detector shape_predictor_5_face_landmarks; do test -s /etc/howdy/dlib-data/$m.dat; done   # face models downloaded
+            grep -q -- "--config /etc/fendaros/ir-emitter.toml" /usr/share/pam-configs/fendaros-ir-emitter
             ! grep -q pam_howdy /etc/pam.d/common-auth   # face unlock stays off until a face is enrolled
             test -x /usr/local/bin/linux-enable-ir-emitter
             tests/check-widgets.sh /

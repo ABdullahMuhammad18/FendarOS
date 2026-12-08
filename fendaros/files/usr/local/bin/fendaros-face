@@ -16,6 +16,17 @@ set -Eeuo pipefail
 ME="${SUDO_USER:-$(id -un)}"
 CONFIG=/etc/howdy/config.ini
 IRTOOL=/usr/local/bin/linux-enable-ir-emitter
+# The IR helper keeps its settings in the user's home; PAM runs as root, so a copy lives here.
+IRCONF=/etc/fendaros/ir-emitter.toml
+# Howdy 3.0.2 only downloads its face models on upgrades, never on a first install,
+# so FendarOS fetches them itself (pinned to a dlib-models commit and checked by hash).
+DLIB_DATA=/etc/howdy/dlib-data
+DLIB_MODELS=https://raw.githubusercontent.com/davisking/dlib-models/fd81b6308a6a73d4ce08859eb2f4b628a21e27a2
+DLIB_FILES=(
+    "dlib_face_recognition_resnet_model_v1|abb1f61041e434465855ce81c2bd546e830d28bcbed8d27ffbe5bb408b11553a"
+    "mmod_human_face_detector|db9e9e40f092c118d5eb3e643935b216838170793559515541c56a2b50d9fc84"
+    "shape_predictor_5_face_landmarks|6e787bbebf5c9efdb793f6cd1f023230c4413306605f24f299f12869f95aa472"
+)
 POLKIT_DROPIN=/etc/systemd/system/polkit-agent-helper@.service.d/fendaros-face.conf
 # Tells the lock screen to say "Look at the camera" (it may only read pictures).
 FACE_MARKER=/etc/fendaros/auth/face.png
@@ -32,14 +43,43 @@ asroot() {
     if id -nG "$ME" | tr ' ' '\n' | grep -qx sudo; then sudo "$@"; else pkexec "$@"; fi
 }
 
+have_data() {
+    local f
+    for f in "${DLIB_FILES[@]}"; do [[ -s "$DLIB_DATA/${f%%|*}.dat" ]] || return 1; done
+}
+
+# Root only: download Howdy's three face models (about 28 MB).
+fetch_data() (
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    for f in "${DLIB_FILES[@]}"; do
+        name="${f%%|*}"
+        [[ -s "$DLIB_DATA/$name.dat" ]] && continue
+        echo "  Downloading $name"
+        curl -fL --retry 5 --progress-bar -o "$tmp/$name.dat.bz2" "$DLIB_MODELS/$name.dat.bz2" || exit 1
+        echo "${f##*|}  $tmp/$name.dat.bz2" | sha256sum -c --quiet - || exit 1
+        bzip2 -d "$tmp/$name.dat.bz2"
+        install -D -m 644 "$tmp/$name.dat" "$DLIB_DATA/$name.dat"
+    done
+)
+
+need_data() {
+    have_data && return 0
+    say "Downloading the face recognition data (about 28 MB, once)"
+    getent hosts raw.githubusercontent.com >/dev/null 2>&1 || die "No internet connection. Connect and try again."
+    asroot "$0" _data || die "Downloading the face data failed. Check the internet connection and run 'fendaros-face setup' again."
+    ok "Face recognition data downloaded"
+}
+
 # After the Howdy package is installed: keep it off until a face is enrolled,
-# and never keep pictures of login attempts.
+# never keep pictures of login attempts, and fetch the face models.
 after_install() {
     pam-auth-update --disable howdy
     rm -f "$FACE_MARKER"
     if [[ -f "$CONFIG" ]]; then
         sed -i 's/^save_failed = .*/save_failed = false/; s/^save_successful = .*/save_successful = false/' "$CONFIG"
     fi
+    have_data || fetch_data || warn "Could not download the face data now; 'fendaros-face setup' tries again."
 }
 
 need_howdy() {
@@ -57,18 +97,42 @@ need_howdy() {
         ok "Face recognition engine installed"
     fi
     [[ -f "$CONFIG" ]] || die "Howdy's config ($CONFIG) is missing."
+    need_data
+}
+
+# Does this camera send a grey (infrared) picture?
+is_grey() {
+    if command -v v4l2-ctl >/dev/null 2>&1; then
+        v4l2-ctl -d "$1" --list-formats 2>/dev/null | grep -Eq "'(GREY|Y8I |Y10 |Y12 |Y16 |Y10B)'"
+    elif [[ -x "$IRTOOL" ]]; then
+        "$IRTOOL" --grey-devices 2>/dev/null | grep -qw "$1"
+    else
+        return 1
+    fi
+}
+
+# Does the name say infrared? Kernel names are cut at 31 characters, so an IR camera often
+# shows up as "HP Wide Vision FHD Camera: HP I" or "Integrated Camera: Integrated I".
+is_ir_name() {
+    local re='[Ii][Rr]([^a-z]|$)|[Ii]nfrared|:.*[[:space:]]I$'
+    [[ "$1" =~ $re ]]
 }
 
 # List video devices as "path|name|is_ir".
 cameras() {
-    local d name path
+    local d name path iface
     for d in /sys/class/video4linux/video*; do
         [[ -e "$d" ]] || continue
         name="$(cat "$d/name" 2>/dev/null || echo unknown)"
         path="/dev/$(basename "$d")"
         # Only capture nodes (index 0) are real cameras.
         [[ "$(cat "$d/index" 2>/dev/null || echo 0)" == 0 ]] || continue
-        if [[ "$name" =~ [Ii][Rr]([^a-z]|$)|[Ii]nfrared ]]; then echo "$path|$name|1"; else echo "$path|$name|0"; fi
+        iface="$(cat "$d/device/interface" 2>/dev/null || true)"
+        if is_ir_name "$name" || is_ir_name "$iface" || is_grey "$path"; then
+            echo "$path|$name|1"
+        else
+            echo "$path|$name|0"
+        fi
     done
 }
 
@@ -87,10 +151,6 @@ pick_camera() {
     ((${#list[@]})) || die "No camera found. Is the camera switched on (some laptops have a key or slider)?"
     local line ir=""
     for line in "${list[@]}"; do [[ "${line##*|}" == 1 ]] && { ir="${line%%|*}"; break; }; done
-    if [[ -z "$ir" && -x "$IRTOOL" ]]; then
-        # The IR helper can tell which cameras only see in grey (= infrared).
-        ir="$("$IRTOOL" --grey-devices 2>/dev/null | grep -o '/dev/video[0-9]*' | head -1 || true)"
-    fi
     echo "  Cameras found:" >&2
     local i=1
     for line in "${list[@]}"; do
@@ -107,6 +167,34 @@ pick_camera() {
     if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n < 1 || n > ${#list[@]} )); then die "No camera chosen."; fi
     line="${list[$((n - 1))]}"
     echo "${line%%|*}"
+}
+
+# Switch the IR light on (if it was set up) so the camera sees in the dark.
+ir_on() {
+    [[ -x "$IRTOOL" ]] || return 0
+    if [[ -f "$IRCONF" ]]; then "$IRTOOL" run --config "$IRCONF"; else "$IRTOOL" run; fi >/dev/null 2>&1 || true
+}
+
+# One-time IR light setup for the chosen camera.
+setup_ir_light() {
+    local dev="$1"
+    [[ -x "$IRTOOL" ]] || return 0
+    echo
+    if ! is_grey "$dev"; then
+        echo "  This camera does not send a plain infrared picture, so the IR light helper cannot set it up."
+        echo "  Trying without it: many cameras switch their IR light on by themselves."
+        return 0
+    fi
+    echo "  Many IR cameras need a one-time step so their infrared light switches on under Linux."
+    ask "Set up the infrared light now? (recommended the first time; takes 1–5 minutes)" || return 0
+    echo "  Follow the steps on screen: choose 'IR Enabler', then answer whether the camera's light flashes."
+    if "$IRTOOL" configure && [[ -f "$HOME/.config/linux-enable-ir-emitter.toml" ]]; then
+        asroot install -D -m 644 "$HOME/.config/linux-enable-ir-emitter.toml" "$IRCONF"
+        asroot pam-auth-update --enable fendaros-ir-emitter
+        ok "The IR light will switch on whenever face unlock runs"
+    else
+        warn "The IR light setup did not finish; face unlock may still work in good light."
+    fi
 }
 
 set_config() {
@@ -136,21 +224,23 @@ cmd_setup() {
     set_config device_path "$path"
     ok "Using camera $path"
 
-    if [[ -x "$IRTOOL" ]]; then
-        echo
-        echo "  Many IR cameras need a one-time step so their infrared light switches on under Linux."
-        if ask "Set up the infrared light now? (recommended the first time; takes 1–5 minutes)"; then
-            echo "  Follow the steps on screen: choose 'IR Enabler', then answer whether the camera's light flashes."
-            "$IRTOOL" configure || warn "The IR light setup did not finish; face unlock may still work in good light."
-            asroot pam-auth-update --enable fendaros-ir-emitter
-            ok "The IR light will switch on whenever face unlock runs"
-        fi
-        "$IRTOOL" run >/dev/null 2>&1 || true
-    fi
+    setup_ir_light "$dev"
+    ir_on
 
     echo
     say "Now look straight at the camera for a few seconds"
-    asroot howdy -U "$ME" -y add || die "Could not learn your face. If it says the frames were too dark, run 'fendaros-face setup' again and set up the infrared light."
+    if ! asroot howdy -U "$ME" -y add; then
+        local other
+        other="$(cameras | cut -d'|' -f1 | grep -vx "$dev" | head -1 || true)"
+        if [[ -n "$other" ]] && ask "That did not work. Try the other camera ($other) instead? (works in good light)"; then
+            set_config device_path "$(stable_path "$other")"
+            ok "Using camera $(stable_path "$other")"
+            say "Now look straight at the camera for a few seconds"
+            asroot howdy -U "$ME" -y add || die "Could not learn your face. Make sure your face is well lit and run 'fendaros-face setup' again."
+        else
+            die "Could not learn your face. If it says the frames were too dark, run 'fendaros-face setup' again and set up the infrared light."
+        fi
+    fi
     ok "Face learned"
     enable_face
     ok "Face unlock is ON for login, lock screen and admin prompts"
@@ -160,7 +250,7 @@ cmd_setup() {
     pause_end
 }
 
-cmd_add()    { need_howdy; "$IRTOOL" run >/dev/null 2>&1 || true; asroot howdy -U "$ME" -y add; ok "Added"; }
+cmd_add()    { need_howdy; ir_on; asroot howdy -U "$ME" -y add; ok "Added"; }
 cmd_on()     { need_howdy; enable_face; ok "Face unlock is ON"; }
 cmd_off()    { asroot pam-auth-update --disable howdy fendaros-ir-emitter; asroot rm -f "$FACE_MARKER"; ok "Face unlock is OFF (password only)"; }
 cmd_remove() { need_howdy; asroot howdy -U "$ME" -y clear; cmd_off; ok "Your face data was deleted"; }
@@ -168,12 +258,14 @@ cmd_status() {
     if ! command -v howdy >/dev/null 2>&1; then echo "Face unlock: not installed"; return; fi
     if grep -q pam_howdy /etc/pam.d/common-auth 2>/dev/null; then echo "Face unlock: ON"; else echo "Face unlock: OFF"; fi
     echo "Camera: $(sed -n 's/^device_path = //p' "$CONFIG" 2>/dev/null)"
+    if have_data; then echo "Face data: downloaded"; else echo "Face data: missing (run fendaros-face setup)"; fi
     if grep -q linux-enable-ir-emitter /etc/pam.d/common-auth 2>/dev/null; then echo "IR light helper: ON"; else echo "IR light helper: OFF"; fi
     asroot howdy -U "$ME" list 2>/dev/null || true
 }
 
 case "${1:-setup}" in
     _after-install) [[ $EUID -eq 0 ]] || die "internal command, run as root"; after_install ;;
+    _data) [[ $EUID -eq 0 ]] || die "internal command, run as root"; fetch_data ;;
     setup) cmd_setup ;;
     add) cmd_add ;;
     on) cmd_on ;;
