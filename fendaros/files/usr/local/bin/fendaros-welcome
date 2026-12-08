@@ -189,6 +189,10 @@ class Backend(QObject):
         # In a terminal, so people see the download and can answer the admin prompt.
         self.terminal(f"echo 'Installing from Flathub: {app_ids}'; flatpak install -y flathub {app_ids} && echo && echo 'Done. Reopen Welcome to start it.'")
 
+    @pyqtSlot(str, result=bool)
+    def installed(self, program):
+        return have(program)
+
     @pyqtProperty(str, constant=True)
     def hostName(self):
         return os.uname().nodename

@@ -622,6 +622,7 @@ Kirigami.ApplicationWindow {
                                 onAction: win.backend.open("/usr/local/bin/fendaros-mirroring on --notify")
                             }
                             ToolCard {
+                                visible: win.backend.installed("scrcpy")
                                 icon: "smartphone"
                                 title: "Android Screen"
                                 text: "See and control an Android phone on this PC. On the phone, turn on Developer options → USB debugging, plug it in with a cable, then open Android Screen."

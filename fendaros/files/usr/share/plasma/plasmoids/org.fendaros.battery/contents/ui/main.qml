@@ -28,16 +28,18 @@ PlasmoidItem {
         property int value: 0
         model: battery
         delegate: QtObject {
-            required property int Capacity
-            required property bool IsPowerSupply
+            required property var model
+            readonly property int capacity: model.Capacity ?? 0
+            readonly property bool powerSupply: model.IsPowerSupply ?? false
             onCapacityChanged: healthOf.update()
+            onPowerSupplyChanged: healthOf.update()
         }
         function update() {
             let v = 0;
             for (let i = 0; i < count; ++i) {
                 const o = objectAt(i);
-                if (o && o.IsPowerSupply && o.Capacity > 0) {
-                    v = o.Capacity;
+                if (o && o.powerSupply && o.capacity > 0) {
+                    v = o.capacity;
                     break;
                 }
             }

@@ -27,6 +27,8 @@ Module {
         text: tile.label
         font: Kirigami.Theme.smallFont
         horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        maximumLineCount: 2
         elide: Text.ElideRight
         textFormat: Text.PlainText
     }

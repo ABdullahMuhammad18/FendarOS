@@ -26,8 +26,6 @@ wireguard-tools
 uxplay
 # avahi-daemon: finds and announces devices on the network (AirPlay, Quick Share, LocalSend)
 avahi-daemon
-# scrcpy: mirror and control an Android phone (USB or wireless debugging)
-scrcpy
 # gnome-network-displays: send this screen to a TV (Miracast / Chromecast)
 gnome-network-displays
 # kdeconnect: "Phone Link": files, clipboard and notifications with phones
