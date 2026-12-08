@@ -2,10 +2,9 @@ name: UI screenshots
 
 # Boots the newest FendarOS release in a virtual machine and screenshots every
 # part of the UI. Results: the public "screenshots" pre-release.
+# Every build already runs this tour (build-iso.yml, job "tour"); this workflow is
+# for re-running it by hand, or from the ui-tour branch while working on the tour.
 on:
-  workflow_run:
-    workflows: ["Build FendarOS"]
-    types: [completed]
   push:
     branches: [ui-tour]
   workflow_dispatch:
@@ -15,7 +14,6 @@ permissions:
 
 jobs:
   tour:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     # job-level, so a skipped run (failed build) never cancels a running tour
     concurrency:
       group: ui-tour
