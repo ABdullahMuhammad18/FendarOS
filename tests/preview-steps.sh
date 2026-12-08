@@ -105,6 +105,23 @@ title "Win+E"
 shot 15-win-e
 pkill -f dolphin; sleep 1
 
+step "Power screen (Ctrl+Alt+Del, and Shut Down from Start)"
+greeter="$(find /usr/lib/x86_64-linux-gnu/libexec /usr/libexec -name ksmserver-logout-greeter -type f 2>/dev/null | head -1)"
+if [[ -n "$greeter" ]]; then
+    "$greeter" --windowed > "$OUT/power.log" 2>&1 &
+    p=$!
+    sleep 6
+    shot 16-power-screen
+    kill $p 2>/dev/null; sleep 1
+    "$greeter" > "$OUT/power-shutdown.log" 2>&1 &
+    p=$!
+    sleep 3
+    qdbus6 org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptShutDown > /dev/null 2>&1
+    sleep 4
+    shot 16b-power-shut-down
+    kill $p 2>/dev/null; sleep 1
+fi
+
 step "Apps and their window titles"
 for app in "dolphin --new-window $HOME" konsole systemsettings kinfocenter kwrite "plasma-discover"; do
     name="${app%% *}"

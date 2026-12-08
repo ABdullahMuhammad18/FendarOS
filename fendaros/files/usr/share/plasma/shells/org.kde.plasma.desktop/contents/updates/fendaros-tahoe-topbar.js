@@ -54,6 +54,22 @@ function add(panel, plugin) {
 }
 
 var all = panels();
+
+// The FendarOS logo stays only at the top left, in one colour; the dock's
+// all-apps button gets its own icon.
+for (var a = 0; a < all.length; ++a) {
+    var launchers = all[a].widgets("org.fendaros.launcher");
+    for (var b = 0; b < launchers.length; ++b) {
+        var w = launchers[b];
+        w.currentConfigGroup = ["General"];
+        var icon = String(w.readConfig("icon") || "");
+        if (icon === "" || icon === "/usr/share/fendaros/logo.svg") {
+            var grid = String(w.readConfig("launchpad")) === "true";
+            w.writeConfig("icon", grid ? "fendaros-apps" : "/usr/share/fendaros/mark-symbolic.svg");
+        }
+    }
+}
+
 for (var i = 0; i < all.length; ++i) {
     var p = all[i];
     if (p.location !== "top") {

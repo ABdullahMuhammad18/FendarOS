@@ -23,6 +23,7 @@ FocusScope {
     id: menu
 
     readonly property real unit: Kirigami.Units.gridUnit
+    readonly property color ink: Kirigami.Theme.textColor
     property bool showAll: false
     readonly property string page: search.text.length > 0 ? "search" : (showAll ? "all" : "home")
     readonly property var searchResults: launcher.runner.count > 0 ? launcher.runner.modelForRow(0) : null
@@ -71,33 +72,63 @@ FocusScope {
         anchors.fill: parent
         spacing: Kirigami.Units.largeSpacing
 
-        PlasmaExtras.SearchField {
-            id: search
+        // Search: a rounded pill, like Spotlight and the Windows 11 Start menu.
+        Rectangle {
+            id: searchPill
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.smallSpacing
             Layout.leftMargin: Kirigami.Units.smallSpacing
             Layout.rightMargin: Kirigami.Units.smallSpacing
-            focus: true
-            placeholderText: "Search apps, files and settings"
-            onTextChanged: launcher.runner.query = text
-            Keys.onDownPressed: {
-                const view = menu.page === "search" ? results : (menu.page === "all" ? allApps : pinned);
-                view.currentIndex = 0;
-                view.forceActiveFocus();
+            implicitHeight: Math.round(menu.unit * 2.2)
+            radius: height / 2
+            color: Qt.rgba(menu.ink.r, menu.ink.g, menu.ink.b, search.activeFocus ? 0.1 : 0.07)
+            border.width: 1
+            border.color: search.activeFocus ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.7)
+                                             : Qt.rgba(menu.ink.r, menu.ink.g, menu.ink.b, 0.1)
+
+            Kirigami.Icon {
+                id: searchIcon
+                anchors.left: parent.left
+                anchors.leftMargin: Math.round(menu.unit * 0.75)
+                anchors.verticalCenter: parent.verticalCenter
+                width: Kirigami.Units.iconSizes.small
+                height: width
+                source: "search"
+                isMask: true
+                color: menu.ink
+                opacity: 0.6
             }
-            Keys.onReturnPressed: {
-                if (menu.page === "search" && results.count > 0) {
-                    results.currentIndex = 0;
-                    results.currentItem.trigger();
+
+            PC3.TextField {
+                id: search
+                anchors.left: searchIcon.right
+                anchors.leftMargin: Kirigami.Units.smallSpacing
+                anchors.right: parent.right
+                anchors.rightMargin: Math.round(menu.unit * 0.75)
+                anchors.verticalCenter: parent.verticalCenter
+                background: Item {}
+                focus: true
+                placeholderText: "Search apps, files and settings"
+                onTextChanged: launcher.runner.query = text
+                Keys.onDownPressed: {
+                    const view = menu.page === "search" ? results : (menu.page === "all" ? allApps : pinned);
+                    view.currentIndex = 0;
+                    view.forceActiveFocus();
                 }
-            }
-            Keys.onEscapePressed: event => {
-                if (search.text.length > 0) {
-                    search.text = "";
-                } else {
-                    menu.close();
+                Keys.onReturnPressed: {
+                    if (menu.page === "search" && results.count > 0) {
+                        results.currentIndex = 0;
+                        results.currentItem.trigger();
+                    }
                 }
-                event.accepted = true;
+                Keys.onEscapePressed: event => {
+                    if (search.text.length > 0) {
+                        search.text = "";
+                    } else {
+                        menu.close();
+                    }
+                    event.accepted = true;
+                }
             }
         }
 
@@ -119,10 +150,9 @@ FocusScope {
                         font.weight: Font.DemiBold
                     }
                     Item { Layout.fillWidth: true }
-                    PC3.ToolButton {
+                    PillButton {
                         text: "All apps"
-                        icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-previous" : "go-next"
-                        LayoutMirroring.enabled: true
+                        iconName: Qt.application.layoutDirection === Qt.RightToLeft ? "go-previous-symbolic" : "go-next-symbolic"
                         onClicked: {
                             menu.showAll = true;
                             allApps.positionViewAtBeginning();
@@ -173,7 +203,7 @@ FocusScope {
                     Layout.leftMargin: Kirigami.Units.largeSpacing
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     level: 4
-                    text: "Recent files"
+                    text: recent.count > 0 ? "Recent" : "Get started"
                     font.weight: Font.DemiBold
                 }
 
@@ -196,11 +226,58 @@ FocusScope {
                         contextMenu: contextMenu
                         onLaunched: menu.close()
                     }
-                    PC3.Label {
-                        anchors.centerIn: parent
+                    // Until there are recent files: the handiest shortcuts.
+                    GridLayout {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Kirigami.Units.smallSpacing
                         visible: recent.count === 0
-                        opacity: 0.6
-                        text: "Files you open will show up here."
+                        columns: 2
+                        rowSpacing: Kirigami.Units.largeSpacing
+                        columnSpacing: Kirigami.Units.largeSpacing
+                        Repeater {
+                            model: [
+                                { keys: "Win+S", text: "Search apps, files and settings", icon: "search" },
+                                { keys: "Win+E", text: "Open your files", icon: "system-file-manager" },
+                                { keys: "Win+A", text: "See every app", icon: "fendaros-apps" },
+                                { keys: "Win+L", text: "Lock the screen", icon: "system-lock-screen" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: Math.round(menu.unit * 3)
+                                radius: Math.round(menu.unit * 0.7)
+                                color: Qt.rgba(menu.ink.r, menu.ink.g, menu.ink.b, 0.06)
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: Kirigami.Units.largeSpacing
+                                    anchors.rightMargin: Kirigami.Units.largeSpacing
+                                    spacing: Kirigami.Units.largeSpacing
+                                    Kirigami.Icon {
+                                        implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                                        implicitHeight: implicitWidth
+                                        source: modelData.icon
+                                        fallback: "help-hint"
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        PC3.Label {
+                                            text: modelData.keys
+                                            font.weight: Font.DemiBold
+                                        }
+                                        PC3.Label {
+                                            Layout.fillWidth: true
+                                            text: modelData.text
+                                            font: Kirigami.Theme.smallFont
+                                            opacity: 0.7
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -212,9 +289,10 @@ FocusScope {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    PC3.ToolButton {
+                    PillButton {
                         text: "Back"
-                        icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
+                        iconName: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next-symbolic" : "go-previous-symbolic"
+                        iconFirst: true
                         onClicked: menu.showAll = false
                     }
                     Item { Layout.fillWidth: true }
@@ -304,93 +382,93 @@ FocusScope {
             //END
         }
 
-        // ---- your account, settings, lock and power
+        // ---- your account, settings, lock and power, on a soft band
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Kirigami.Theme.textColor
-            opacity: 0.12
-        }
+            implicitHeight: footer.implicitHeight + Kirigami.Units.largeSpacing * 2
+            radius: Math.round(menu.unit * 0.8)
+            color: Qt.rgba(menu.ink.r, menu.ink.g, menu.ink.b, 0.06)
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.smallSpacing
-            Layout.rightMargin: Kirigami.Units.smallSpacing
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
-            spacing: Kirigami.Units.largeSpacing
+            RowLayout {
+                id: footer
+                anchors.fill: parent
+                anchors.leftMargin: Kirigami.Units.largeSpacing
+                anchors.rightMargin: Kirigami.Units.largeSpacing
+                spacing: Kirigami.Units.largeSpacing
 
-            KirigamiComponents.AvatarButton {
-                id: avatar
-                Layout.preferredWidth: Math.round(menu.unit * 2.2)
-                Layout.preferredHeight: Layout.preferredWidth
-                name: kuser.fullName
-                source: kuser.faceIconUrl
-                cache: false
-                text: "Change your picture"
-                onClicked: {
-                    KCM.KCMLauncher.openSystemSettings("kcm_users");
-                    menu.close();
-                }
-            }
-            MouseArea {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: avatar.clicked()
-                ColumnLayout {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    spacing: 0
-                    PC3.Label {
-                        Layout.fillWidth: true
-                        text: kuser.fullName || kuser.loginName
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                    }
-                    PC3.Label {
-                        Layout.fillWidth: true
-                        text: kuser.faceIconUrl.toString().length ? "Account settings" : "Add a profile picture"
-                        font: Kirigami.Theme.smallFont
-                        opacity: 0.7
-                        elide: Text.ElideRight
+                KirigamiComponents.AvatarButton {
+                    id: avatar
+                    Layout.preferredWidth: Math.round(menu.unit * 2.2)
+                    Layout.preferredHeight: Layout.preferredWidth
+                    name: kuser.fullName
+                    source: kuser.faceIconUrl
+                    cache: false
+                    text: "Change your picture"
+                    onClicked: {
+                        KCM.KCMLauncher.openSystemSettings("kcm_users");
+                        menu.close();
                     }
                 }
-            }
+                MouseArea {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: avatar.clicked()
+                    ColumnLayout {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        spacing: 0
+                        PC3.Label {
+                            Layout.fillWidth: true
+                            text: kuser.fullName || kuser.loginName
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        PC3.Label {
+                            Layout.fillWidth: true
+                            text: kuser.faceIconUrl.toString().length ? "Account settings" : "Add a profile picture"
+                            font: Kirigami.Theme.smallFont
+                            opacity: 0.7
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
 
-            PC3.ToolButton {
-                icon.name: "configure"
-                display: PC3.AbstractButton.IconOnly
-                text: "Settings"
-                PC3.ToolTip.text: text
-                PC3.ToolTip.visible: hovered
-                PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: {
-                    KCM.KCMLauncher.openSystemSettings("");
-                    menu.close();
+                PC3.ToolButton {
+                    icon.name: "configure"
+                    display: PC3.AbstractButton.IconOnly
+                    text: "Settings"
+                    PC3.ToolTip.text: text
+                    PC3.ToolTip.visible: hovered
+                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: {
+                        KCM.KCMLauncher.openSystemSettings("");
+                        menu.close();
+                    }
                 }
-            }
-            PC3.ToolButton {
-                icon.name: "system-lock-screen"
-                display: PC3.AbstractButton.IconOnly
-                text: "Lock (Meta+L)"
-                visible: session.canLock
-                PC3.ToolTip.text: text
-                PC3.ToolTip.visible: hovered
-                PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: {
-                    menu.close();
-                    session.lock();
+                PC3.ToolButton {
+                    icon.name: "system-lock-screen"
+                    display: PC3.AbstractButton.IconOnly
+                    text: "Lock (Meta+L)"
+                    visible: session.canLock
+                    PC3.ToolTip.text: text
+                    PC3.ToolTip.visible: hovered
+                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: {
+                        menu.close();
+                        session.lock();
+                    }
                 }
-            }
-            PC3.ToolButton {
-                id: powerButton
-                icon.name: "system-shutdown"
-                display: PC3.AbstractButton.IconOnly
-                text: "Power"
-                PC3.ToolTip.text: text
-                PC3.ToolTip.visible: hovered && !powerMenu.visible
-                PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: powerMenu.popup(powerButton, 0, -powerMenu.height)
+                PC3.ToolButton {
+                    id: powerButton
+                    icon.name: "system-shutdown"
+                    display: PC3.AbstractButton.IconOnly
+                    text: "Power"
+                    PC3.ToolTip.text: text
+                    PC3.ToolTip.visible: hovered && !powerMenu.visible
+                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: powerMenu.popup(powerButton, 0, -powerMenu.height)
+                }
             }
         }
     }

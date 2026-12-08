@@ -29,7 +29,10 @@ function hasApp(id) {
     }
 }
 
-var logo = "/usr/share/fendaros/logo.svg";
+// The FendarOS mark appears once, at the top left (like the Apple menu), in one
+// colour that follows the text colour. The dock's all-apps button has its own icon.
+var logo = "/usr/share/fendaros/mark-symbolic.svg";
+var appsIcon = "fendaros-apps";
 
 // Sound, Bluetooth, brightness and media live in Control Center, and the
 // battery has its own menu, so their tray icons are switched off. Listing them
@@ -132,9 +135,9 @@ if (start) {
     start = safeAdd(dock, "org.kde.plasma.kickerdash");
     // The Application Dashboard takes a custom button image, not "icon".
     setConfig(start, ["General"], "useCustomButtonImage", true);
-    setConfig(start, ["General"], "customButtonImage", logo);
+    setConfig(start, ["General"], "customButtonImage", "/usr/share/icons/hicolor/scalable/apps/fendaros-apps.svg");
 }
-setConfig(start, ["General"], "icon", logo);
+setConfig(start, ["General"], "icon", appsIcon);
 setConfig(start, ["Shortcuts"], "global", "Meta+A");
 
 var launchers = [

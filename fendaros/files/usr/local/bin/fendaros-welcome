@@ -208,7 +208,7 @@ def main():
     app.setApplicationName("fendaros-welcome")
     app.setApplicationDisplayName("FendarOS")
     app.setDesktopFileName("fendaros-welcome")
-    app.setWindowIcon(QIcon("/usr/share/fendaros/logo.svg"))
+    app.setWindowIcon(QIcon.fromTheme("org.gnome.Tour", QIcon("/usr/share/fendaros/logo.svg")))
     engine = QQmlApplicationEngine()
     backend = Backend()
     engine.setInitialProperties({"backend": backend})

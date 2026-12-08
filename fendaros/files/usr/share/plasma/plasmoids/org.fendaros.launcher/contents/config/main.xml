@@ -6,7 +6,7 @@
     <group name="General">
         <entry name="icon" type="String">
             <label>Button icon</label>
-            <default>/usr/share/fendaros/logo.svg</default>
+            <default>/usr/share/fendaros/mark-symbolic.svg</default>
         </entry>
         <entry name="launchpad" type="Bool">
             <label>Open a full-screen grid of all apps instead of the start menu</label>

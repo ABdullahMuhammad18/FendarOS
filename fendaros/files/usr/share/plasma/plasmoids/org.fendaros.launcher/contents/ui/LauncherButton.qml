@@ -42,12 +42,18 @@ MouseArea {
         }
     }
 
+    // A one-colour symbol (the FendarOS mark in the top bar) takes the text
+    // colour, like the Apple menu; full-colour icons (the dock's) stay as they are.
+    readonly property bool symbolic: String(Plasmoid.icon).indexOf("-symbolic") >= 0
+
     Kirigami.Icon {
         id: icon
         anchors.centerIn: parent
-        width: Math.min(parent.width, parent.height) * (launcher.launchpad ? 0.92 : 0.82)
+        width: Math.round(Math.min(parent.width, parent.height) * (launcher.launchpad ? 0.92 : (button.symbolic ? 0.62 : 0.82)))
         height: width
         source: Plasmoid.icon
+        isMask: button.symbolic
+        color: Kirigami.Theme.textColor
         active: button.containsMouse
         scale: button.pressed ? 0.9 : (button.containsMouse ? 1.06 : 1)
         Behavior on scale {

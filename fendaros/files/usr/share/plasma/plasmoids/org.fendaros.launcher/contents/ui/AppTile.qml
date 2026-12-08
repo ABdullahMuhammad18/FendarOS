@@ -37,8 +37,8 @@ Item {
         anchors.fill: parent
         anchors.margins: 4
         radius: 14
-        color: tile.lightText ? "white" : Kirigami.Theme.highlightColor
-        opacity: area.pressed ? 0.28 : ((area.containsMouse || tile.isCurrent) ? (tile.lightText ? 0.14 : 0.2) : 0)
+        color: tile.lightText ? "white" : (tile.isCurrent ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor)
+        opacity: area.pressed ? 0.22 : (tile.isCurrent ? 0.3 : (area.containsMouse ? (tile.lightText ? 0.14 : 0.08) : 0))
         Behavior on opacity {
             NumberAnimation { duration: 120 }
         }

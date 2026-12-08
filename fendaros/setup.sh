@@ -462,7 +462,7 @@ setup_live() {
     # Rename the installer launcher.
     if [[ -f /usr/share/applications/calamares-install-debian.desktop ]]; then
         sed -i -e 's/^Name=.*/Name=Install FendarOS/' -e 's/^Comment=.*/Comment=Install FendarOS on this computer/' \
-               -e 's/^Icon=.*/Icon=fendaros/' /usr/share/applications/calamares-install-debian.desktop
+               -e 's/^Icon=.*/Icon=system-installer/' /usr/share/applications/calamares-install-debian.desktop
     fi
     ok "Installer branded"
 }

@@ -240,9 +240,9 @@ Kirigami.ApplicationWindow {
                     RowLayout {
                         Layout.margins: Kirigami.Units.largeSpacing
                         spacing: Kirigami.Units.largeSpacing
-                        Image {
-                            source: "file:///usr/share/fendaros/logo.svg"
-                            sourceSize: Qt.size(36, 36)
+                        Kirigami.Icon {
+                            source: "org.gnome.Tour"
+                            fallback: "help-about"
                             Layout.preferredWidth: 36
                             Layout.preferredHeight: 36
                         }

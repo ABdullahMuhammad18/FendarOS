@@ -16,6 +16,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  windows-apps:
+    name: Windows apps really run (Wine)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FendarOS's Windows support in Debian 13 and run Windows programs
+        run: |
+          docker run --privileged --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -euo pipefail -c '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends ca-certificates sudo >/dev/null
+            useradd -m -s /bin/bash tester
+            bash fendaros/setup.sh --no-face --no-vm --user tester > /tmp/setup.log 2>&1 || { tail -80 /tmp/setup.log; exit 1; }
+            bash tests/windows-apps-test.sh tester
+          '
+
   preview:
     runs-on: ubuntu-24.04
     timeout-minutes: 90

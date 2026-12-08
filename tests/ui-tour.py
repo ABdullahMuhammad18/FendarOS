@@ -346,6 +346,14 @@ sh("qdbus6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChan
 shot("12i-volume", "Volume pop-up, just above the dock")
 time.sleep(2.5)
 
+# ---------------------------------------------------------------- Windows apps
+say("==> A Windows program")
+# First run sets up the Windows folder (C:); skip the .NET and web-engine installers here.
+sh("WINEDLLOVERRIDES='mscoree,mshtml=' WINEDEBUG=-all wineboot -i", 300, 2)
+bg("WINEDEBUG=-all wine notepad", 10)
+shot("12j-windows-app", "A Windows program (Notepad) running with Wine")
+sh("wineserver -k; true", 30, 1)
+
 # ---------------------------------------------------------------- window management
 say("==> Window management")
 bg("dolphin --new-window ~", 4)

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 60 420 420" width="16" height="16">
+  <!-- FendarOS mark, one colour (for the top bar; recoloured to match the text). -->
+  <g transform="translate(-18 -26)" fill="#ffffff">
+    <path d="M118 318 C140 220 190 132 300 120 L452 112 C446 140 425 170 395 178 L292 182 C220 186 168 230 118 318 Z"/>
+    <path d="M96 452 C120 360 170 272 262 262 L392 256 C386 282 366 306 338 312 L262 316 C196 322 140 372 96 452 Z"/>
+  </g>
+</svg>

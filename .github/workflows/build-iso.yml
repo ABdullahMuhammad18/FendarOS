@@ -95,6 +95,7 @@ jobs:
             python3 -c "import PyQt6.QtQuick" && test -f /usr/share/fendaros/welcome/main.qml
             grep -q "BackgroundNormal=139,92,246" /usr/share/color-schemes/MacTahoeDark.colors   # FendarOS violet
             echo "setup OK"
+            bash tests/windows-apps-test.sh tester   # really runs 64-bit, 32-bit and windowed Windows programs
           '
 
   iso:

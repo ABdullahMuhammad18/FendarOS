@@ -57,6 +57,10 @@ FendarOS installs these projects; their licenses apply to them:
 | FendarOS lock screen (`LockScreenUi.qml`) | based on Plasma's lock screen (plasma-desktop); Plasma's original is kept as `LockScreenUi.qml.debian` | GPL-2.0-or-later |
 | FendarOS login screen (SDDM theme `fendaros`) | based on Plasma's Breeze login theme | LGPL-2.0-or-later |
 | FendarOS Start (`org.fendaros.launcher`) | uses Plasma's launcher models, like Kickoff and the Application Dashboard | GPL-2.0-or-later |
+| FendarOS Control Center, Battery and Search (`org.fendaros.controlcenter`, `.battery`, `.search`) | use Plasma's network, Bluetooth (BluezQt), PowerDevil, audio (plasma-pa), MPRIS and notification modules, like Plasma's own applets | GPL-2.0-or-later |
+| FendarOS power screen (look-and-feel `logout/`) | written for Plasma's logout greeter interface; `timer.js` copied from Plasma's Breeze look-and-feel | GPL-2.0-or-later |
+| FendarOS volume/brightness pop-up (look-and-feel `osd/`) | `Osd.qml` copied from Plasma's Breeze look-and-feel; new `OsdItem.qml` | GPL-2.0-or-later |
+| dlib face models (downloaded by `fendaros-face`) | github.com/davisking/dlib-models, pinned to commit `fd81b63` | CC0 / see the dlib-models repository |
 | Papirus icons | Debian package `papirus-icon-theme` | GPL-3.0 |
 | Inter font (also built into the GRUB menu fonts) | Debian package `fonts-inter` | SIL Open Font License 1.1 |
 | Wine, Bottles | Debian package / Flathub | LGPL-2.1+ / GPL-3.0 |

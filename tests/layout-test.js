@@ -83,11 +83,11 @@ if (fallback) {
         fail("dock launcher must use the FendarOS logo as its custom button image");
 } else {
     if (dash.config["General/launchpad"] !== true) fail("dock launcher must open the full-screen app grid");
-    if (!String(dash.config["General/icon"]).endsWith(".svg")) fail("dock launcher must use the FendarOS logo");
+    if (dash.config["General/icon"] !== "fendaros-apps") fail("dock all-apps button must use the all-apps icon, not the logo");
 }
 if (dash.config["Shortcuts/global"] !== "Meta+A") fail("dock launcher must have Meta+A");
 const menu = top.widgets.find((w) => w.type === startId);
-if (!String(menu.config["General/icon"]).endsWith(".svg")) fail("top-bar menu must use the FendarOS logo");
+if (!String(menu.config["General/icon"]).endsWith("mark-symbolic.svg")) fail("top-bar menu must use the one-colour FendarOS mark");
 if (!fallback && menu.config["General/launchpad"] === true) fail("top-bar menu must be the start menu, not the app grid");
 if (!fallback) {
     // Tahoe right side: tray, battery, Search, Control Center, clock.

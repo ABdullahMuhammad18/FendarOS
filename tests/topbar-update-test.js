@@ -10,7 +10,7 @@ const vm = require("vm");
 const file = path.join(__dirname, "..", "fendaros", "files", "usr", "share", "plasma", "shells",
     "org.kde.plasma.desktop", "contents", "updates", "fendaros-tahoe-topbar.js");
 
-function run(panelSpecs) {
+function run(panelSpecs, prepare) {
     const trays = new Map();
     class Widget {
         constructor(panel, type) {
@@ -31,9 +31,10 @@ function run(panelSpecs) {
     class Panel {
         constructor(location, types) { this.location = location; this.list = []; for (const t of types) this.addWidget(t); }
         addWidget(t) { const w = new Widget(this, t); this.list.push(w); return w; }
-        widgets() { return this.list.slice(); }
+        widgets(type) { return this.list.filter((w) => !type || w.type === type); }
     }
     const ps = panelSpecs.map(([loc, types]) => new Panel(loc, types));
+    if (prepare) prepare(ps);
     const sandbox = { panels: () => ps, desktopById: (id) => trays.get(id) || null, print: (m) => console.log("  plasma print: " + m) };
     vm.createContext(sandbox);
     vm.runInContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file });
@@ -45,7 +46,13 @@ const types = (p) => p.list.map((w) => w.type);
 // An earlier FendarOS top bar.
 const old = ["org.fendaros.launcher", "org.kde.plasma.appmenu", "org.kde.plasma.panelspacer",
              "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock"];
-let r = run([["top", old], ["bottom", ["org.fendaros.launcher", "org.kde.plasma.icontasks"]]]);
+let r = run([["top", old], ["bottom", ["org.fendaros.launcher", "org.kde.plasma.icontasks"]]], (ps) => {
+    ps[0].list[0].config["General/icon"] = "/usr/share/fendaros/logo.svg";
+    ps[1].list[0].config["General/icon"] = "/usr/share/fendaros/logo.svg";
+    ps[1].list[0].config["General/launchpad"] = "true";
+});
+if (r.ps[0].list[0].config["General/icon"] !== "/usr/share/fendaros/mark-symbolic.svg") fail("top-left button should get the one-colour mark");
+if (r.ps[1].list[0].config["General/icon"] !== "fendaros-apps") fail("dock all-apps button should get its own icon");
 const want = old.slice(0, 4).concat(["org.fendaros.battery", "org.fendaros.search", "org.fendaros.controlcenter", "org.kde.plasma.digitalclock"]);
 if (JSON.stringify(types(r.ps[0])) !== JSON.stringify(want)) fail("old top bar became " + types(r.ps[0]).join(", "));
 if (JSON.stringify(types(r.ps[1])) !== JSON.stringify(["org.fendaros.launcher", "org.kde.plasma.icontasks"])) fail("dock must not change");
