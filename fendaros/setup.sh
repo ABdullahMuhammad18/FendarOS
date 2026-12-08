@@ -324,7 +324,9 @@ setup_security() {
     sed -i 's/^DEFAULT_INPUT_POLICY=.*/DEFAULT_INPUT_POLICY="DROP"/; s/^DEFAULT_OUTPUT_POLICY=.*/DEFAULT_OUTPUT_POLICY="ACCEPT"/; s/^DEFAULT_FORWARD_POLICY=.*/DEFAULT_FORWARD_POLICY="DROP"/' /etc/default/ufw
     sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
     systemctl enable ufw.service >/dev/null 2>&1 || true
-    if [[ $CHROOT -eq 0 ]]; then ufw --force enable >/dev/null; fi
+    if [[ $CHROOT -eq 0 ]]; then
+        ufw --force enable >/dev/null || warn "The firewall will switch on at the next restart (could not start it now)."
+    fi
     # Automatic security updates.
     cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
@@ -358,7 +360,10 @@ setup_vm() {
     fi
     systemctl enable libvirtd.service >/dev/null 2>&1 || true
     if [[ -n "$TARGET_USER" ]]; then
-        usermod -aG libvirt,kvm "$TARGET_USER" || true
+        local g
+        for g in libvirt kvm; do
+            if getent group "$g" >/dev/null; then usermod -aG "$g" "$TARGET_USER"; fi
+        done
     fi
     ok "Virtual Machine Manager (Windows 11 ready: TPM + Secure Boot firmware), Distrobox containers"
 }
