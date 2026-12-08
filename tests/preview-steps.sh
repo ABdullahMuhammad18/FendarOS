@@ -63,6 +63,27 @@ step "Desktop"
 plasmashell > "$OUT/plasmashell.log" 2>&1 &
 sleep 30
 shot 10-desktop
+step "Top bar: Control Center, battery, volume and brightness pop-ups"
+# Test-only shortcuts for the two menus, and a made-up battery (no battery here).
+js='var ps = panels(); for (var i = 0; i < ps.length; ++i) { var ws = ps[i].widgets(); for (var j = 0; j < ws.length; ++j) { var w = ws[j]; print(ps[i].location + " " + w.type); if (w.type == "org.fendaros.controlcenter") w.globalShortcut = "Meta+F11"; if (w.type == "org.fendaros.battery") { w.currentConfigGroup = ["General"]; w.writeConfig("demo", true); w.globalShortcut = "Meta+F12"; } } }'
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" > "$OUT/panels.txt" 2>&1
+cat "$OUT/panels.txt"
+sleep 3
+shot 10b-top-bar
+xdotool key super+F11; sleep 3
+shot 10c-control-center
+xdotool key Escape; sleep 1
+xdotool key super+F12; sleep 3
+shot 10d-battery-menu
+xdotool key Escape; sleep 1
+qdbus6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged 55 100 > /dev/null 2>&1; sleep 0.6
+shot 10e-volume-osd
+sleep 2.5
+qdbus6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.brightnessChanged 70 > /dev/null 2>&1; sleep 0.6
+shot 10f-brightness-osd
+sleep 2.5
+grep -iE "fendaros|controlcenter|battery|qml" "$OUT/plasmashell.log" | grep -iE "error|warn|fail|not (a|installed)|undefined|cannot" | head -60 > "$OUT/plasmashell-fendaros-errors.txt" || true
+
 qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu > /dev/null 2>&1
 sleep 3
 shot 11-start-menu

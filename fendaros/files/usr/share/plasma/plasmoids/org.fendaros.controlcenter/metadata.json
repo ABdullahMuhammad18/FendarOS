@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "FendarOS" }],
+        "Category": "System Information",
+        "Description": "Wi-Fi, Bluetooth, Focus, screen brightness, sound and what's playing in one place, like Control Center on a Mac",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system",
+        "Id": "org.fendaros.controlcenter",
+        "License": "GPL-2.0-or-later",
+        "Name": "Control Center",
+        "Version": "1.0",
+        "Website": "https://fendaro.online/"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

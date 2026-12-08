@@ -41,6 +41,10 @@ jobs:
             test -f /usr/share/plasma/plasmoids/org.fendaros.launcher/metadata.json
             grep -q "Meta+E" /etc/skel/.config/kglobalshortcutsrc
             test -f /usr/share/kwin/scripts/fendarosgestures/contents/ui/main.qml
+            for w in controlcenter battery search; do test -f /usr/share/plasma/plasmoids/org.fendaros.$w/metadata.json; done   # Tahoe top bar
+            test -f /usr/share/kwin/scripts/fendarososd/contents/code/main.js && grep -q "^fendarososdEnabled=true" /etc/xdg/kwinrc
+            test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/fendaros-tahoe-topbar.js
+            for m in org/kde/plasma/private/volume org/kde/plasma/private/brightnesscontrolplugin org/kde/plasma/private/battery org/kde/plasma/private/batterymonitor org/kde/plasma/private/mpris org/kde/plasma/networkmanagement org/kde/bluezqt org/kde/notificationmanager org/kde/plasma/plasma5support; do test -d /usr/lib/x86_64-linux-gnu/qt6/qml/$m || { echo "missing QML module $m"; exit 1; }; done
             test -f /etc/pam.d/kde-fingerprint && test -L /etc/systemd/system/graphical.target.wants/fendaros-auth-hints.service
             python3 -c "import PyQt6.QtQuick" && test -f /usr/share/fendaros/welcome/main.qml
             grep -q "BackgroundNormal=139,92,246" /usr/share/color-schemes/MacTahoeDark.colors

@@ -95,6 +95,7 @@ pass "artwork and fonts present"
 
 echo "Plasma layout"
 if node tests/layout-test.js >/dev/null && node tests/layout-test.js --live >/dev/null; then pass "layout script (installed + live)"; else bad "layout script"; fi
+if node tests/topbar-update-test.js >/dev/null; then pass "top bar update for earlier installs"; else bad "top bar update script"; fi
 
 if python3 -c "import PySide6" 2>/dev/null; then
     echo "QML"

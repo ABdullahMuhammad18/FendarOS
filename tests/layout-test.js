@@ -15,11 +15,28 @@ const fallback = process.argv.includes("--no-fendaros-start");
 const known = new Set(["org.kde.plasma.kickoff", "org.kde.plasma.kickerdash", "org.kde.plasma.appmenu",
     "org.kde.plasma.panelspacer", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock",
     "org.kde.plasma.icontasks", "org.kde.plasma.marginsseparator", "org.kde.plasma.trash"]);
-if (!fallback) known.add("org.fendaros.launcher");
+if (!fallback) {
+    for (const id of ["org.fendaros.launcher", "org.fendaros.battery", "org.fendaros.search", "org.fendaros.controlcenter"])
+        known.add(id);
+}
 
+// The system tray keeps its own settings in a separate containment.
+const trays = new Map();
 class Widget {
-    constructor(type) { this.type = type; this.config = {}; this.currentConfigGroup = []; }
+    constructor(type) {
+        this.type = type; this.config = {}; this.currentConfigGroup = [];
+        if (type === "org.kde.plasma.systemtray") {
+            const inner = new Widget("org.kde.plasma.private.systemtray");
+            inner.id = 100 + trays.size;
+            // What a tray that has already started knows about.
+            inner.config["General/knownItems"] = ["org.kde.plasma.volume", "org.kde.plasma.networkmanagement"];
+            inner.config["General/extraItems"] = ["org.kde.plasma.volume", "org.kde.plasma.networkmanagement"];
+            trays.set(inner.id, inner);
+            this.config["/SystrayContainmentId"] = inner.id;
+        }
+    }
     writeConfig(k, v) { this.config[this.currentConfigGroup.join("/") + "/" + k] = v; }
+    readConfig(k) { return this.config[this.currentConfigGroup.join("/") + "/" + k]; }
 }
 const panels = [];
 class Panel {
@@ -42,6 +59,7 @@ const sandbox = {
     Panel, gridUnit: 18, print: (m) => console.log("  plasma print: " + m),
     desktops: () => [desktop],
     applicationExists: (n) => apps.has(n),
+    desktopById: (id) => trays.get(id) || null,
     Math,
 };
 vm.createContext(sandbox);
@@ -71,6 +89,22 @@ if (dash.config["Shortcuts/global"] !== "Meta+A") fail("dock launcher must have 
 const menu = top.widgets.find((w) => w.type === startId);
 if (!String(menu.config["General/icon"]).endsWith(".svg")) fail("top-bar menu must use the FendarOS logo");
 if (!fallback && menu.config["General/launchpad"] === true) fail("top-bar menu must be the start menu, not the app grid");
+if (!fallback) {
+    // Tahoe right side: tray, battery, Search, Control Center, clock.
+    const right = types(top).slice(types(top).indexOf("org.kde.plasma.systemtray"));
+    const want = ["org.kde.plasma.systemtray", "org.fendaros.battery", "org.fendaros.search",
+                  "org.fendaros.controlcenter", "org.kde.plasma.digitalclock"];
+    if (JSON.stringify(right) !== JSON.stringify(want)) fail("top bar right side should be " + want.join(", ") + ", got " + right.join(", "));
+}
+const clock = top.widgets.find((w) => w.type === "org.kde.plasma.digitalclock");
+if (clock.config["Appearance/dateFormat"] !== "custom" || clock.config["Appearance/customDateFormat"] !== "ddd d MMM"
+    || clock.config["Appearance/dateDisplayFormat"] !== 1) fail("clock should read like \"Tue 8 Dec 23:36\"");
+const tray = [...trays.values()][0];
+for (const id of ["org.kde.plasma.volume", "org.kde.plasma.bluetooth", "org.kde.plasma.battery", "org.kde.plasma.brightness", "org.kde.plasma.mediacontroller"]) {
+    if (!tray.config["General/knownItems"].includes(id)) fail("tray must know " + id + " (so it stays off)");
+    if (tray.config["General/extraItems"].includes(id)) fail("tray must not show " + id);
+}
+if (!tray.config["General/extraItems"].includes("org.kde.plasma.networkmanagement")) fail("tray must keep Wi-Fi");
 const tasks = dock.widgets.find((w) => w.type === "org.kde.plasma.icontasks");
 const launchers = tasks.config["General/launchers"];
 if (!Array.isArray(launchers) || launchers.length < 5) fail("dock launchers missing");

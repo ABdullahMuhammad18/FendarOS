@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "FendarOS" }],
+        "Category": "Application Launchers",
+        "Description": "A magnifying glass in the top bar that opens Search (apps, files, settings, sums), like Spotlight on a Mac",
+        "EnabledByDefault": true,
+        "Icon": "search",
+        "Id": "org.fendaros.search",
+        "License": "GPL-2.0-or-later",
+        "Name": "Search",
+        "Version": "1.0",
+        "Website": "https://fendaro.online/"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

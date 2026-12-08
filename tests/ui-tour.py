@@ -321,6 +321,31 @@ time.sleep(7)
 shot("12e-win-i", "Win+I opens Settings")
 sh(closeall, 15, 1.5)
 
+# ---------------------------------------------------------------- top bar (macOS Tahoe style)
+say("==> Control Center, battery, volume pop-up")
+# Test-only shortcuts to open the two top bar menus, and a made-up battery
+# (the virtual machine has none).
+tahoe_js = ('var ps = panels(); for (var i = 0; i < ps.length; ++i) { var ws = ps[i].widgets(); '
+            'for (var j = 0; j < ws.length; ++j) { var w = ws[j]; '
+            'if (w.type == "org.fendaros.controlcenter") w.globalShortcut = "Meta+F11"; '
+            'if (w.type == "org.fendaros.battery") { w.currentConfigGroup = ["General"]; '
+            'w.writeConfig("demo", true); w.globalShortcut = "Meta+F12"; } } }')
+sh(f"qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '{tahoe_js}'", 20, 3)
+shot("12f-top-bar", "Top bar: battery, Search, Control Center and the date, as on a Mac")
+key("meta_l-f11")
+time.sleep(2.5)
+shot("12g-control-center", "Control Center: Wi-Fi, Bluetooth, Focus, Dark Mode, screenshot, brightness and sound")
+key("esc")
+time.sleep(1)
+key("meta_l-f12")
+time.sleep(2.5)
+shot("12h-battery", "Battery menu: power source, time left, Energy Mode")
+key("esc")
+time.sleep(1)
+sh("qdbus6 org.kde.plasmashell /org/kde/osdService org.kde.osdService.volumeChanged 55 100", 10, 0.4)
+shot("12i-volume", "Volume pop-up, just above the dock")
+time.sleep(2.5)
+
 # ---------------------------------------------------------------- window management
 say("==> Window management")
 bg("dolphin --new-window ~", 4)

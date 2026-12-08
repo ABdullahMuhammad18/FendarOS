@@ -16,6 +16,8 @@ wobblywindowsEnabled=false
 # Win+M minimises all windows; FendarOS touchpad gestures
 minimizeallEnabled=true
 fendarosgesturesEnabled=true
+# Volume and brightness pop-ups just above the dock
+fendarososdEnabled=true
 
 [Effect-blur]
 BlurStrength=12

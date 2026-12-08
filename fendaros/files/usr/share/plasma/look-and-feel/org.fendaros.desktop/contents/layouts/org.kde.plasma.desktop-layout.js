@@ -31,6 +31,61 @@ function hasApp(id) {
 
 var logo = "/usr/share/fendaros/logo.svg";
 
+// Sound, Bluetooth, brightness and media live in Control Center, and the
+// battery has its own menu, so their tray icons are switched off. Listing them
+// as "known" stops the tray from switching them back on.
+var inControlCenter = ["org.kde.plasma.volume", "org.kde.plasma.bluetooth", "org.kde.plasma.brightness",
+                       "org.kde.plasma.battery", "org.kde.plasma.mediacontroller"];
+
+function asList(v) {
+    if (!v) {
+        return [];
+    }
+    if (typeof v === "string") {
+        return v.length ? v.split(",") : [];
+    }
+    var out = [];
+    for (var i = 0; i < v.length; ++i) {
+        out.push(String(v[i]));
+    }
+    return out;
+}
+
+function tidyTray(trayWidget) {
+    if (!trayWidget || typeof desktopById !== "function") {
+        return;
+    }
+    trayWidget.currentConfigGroup = [];
+    var id = trayWidget.readConfig("SystrayContainmentId");
+    var tray = id ? desktopById(id) : null;
+    if (!tray) {
+        print("FendarOS layout: system tray containment not found");
+        return;
+    }
+    tray.currentConfigGroup = ["General"];
+    var known = asList(tray.readConfig("knownItems"));
+    var extra = asList(tray.readConfig("extraItems"));
+    for (var i = 0; i < inControlCenter.length; ++i) {
+        if (known.indexOf(inControlCenter[i]) < 0) {
+            known.push(inControlCenter[i]);
+        }
+        var at = extra.indexOf(inControlCenter[i]);
+        if (at >= 0) {
+            extra.splice(at, 1);
+        }
+    }
+    tray.writeConfig("knownItems", known);
+    tray.writeConfig("extraItems", extra);
+}
+
+// "Tue 8 Dec  23:36", like the menu bar clock on a Mac.
+function tahoeClock(clock) {
+    setConfig(clock, ["Appearance"], "showDate", true);
+    setConfig(clock, ["Appearance"], "dateFormat", "custom");
+    setConfig(clock, ["Appearance"], "customDateFormat", "ddd d MMM");
+    setConfig(clock, ["Appearance"], "dateDisplayFormat", 1);   // beside the time
+}
+
 // ---- wallpaper on every screen
 var all = desktops();
 for (var i = 0; i < all.length; ++i) {
@@ -51,10 +106,13 @@ setConfig(menu, ["General"], "icon", logo);
 setConfig(menu, ["Shortcuts"], "global", "Alt+F1");
 safeAdd(top, "org.kde.plasma.appmenu");
 safeAdd(top, "org.kde.plasma.panelspacer");
-safeAdd(top, "org.kde.plasma.systemtray");
-var clock = safeAdd(top, "org.kde.plasma.digitalclock");
-setConfig(clock, ["Appearance"], "showDate", true);
-setConfig(clock, ["Appearance"], "dateFormat", "shortDate");
+// Right side, as in macOS Tahoe: app icons, Wi-Fi and notifications (the tray),
+// battery, Search, Control Center, then the date and time.
+tidyTray(safeAdd(top, "org.kde.plasma.systemtray"));
+safeAdd(top, "org.fendaros.battery");
+safeAdd(top, "org.fendaros.search");
+safeAdd(top, "org.fendaros.controlcenter");
+tahoeClock(safeAdd(top, "org.kde.plasma.digitalclock"));
 
 // ---- floating dock
 var dock = new Panel;

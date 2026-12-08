@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "FendarOS" }],
+        "Category": "System Information",
+        "Description": "Battery level in the top bar, with the power source, time left and Energy Mode, like the battery menu on a Mac",
+        "EnabledByDefault": true,
+        "Icon": "battery-good",
+        "Id": "org.fendaros.battery",
+        "License": "GPL-2.0-or-later",
+        "Name": "Battery",
+        "Version": "1.0",
+        "Website": "https://fendaro.online/"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

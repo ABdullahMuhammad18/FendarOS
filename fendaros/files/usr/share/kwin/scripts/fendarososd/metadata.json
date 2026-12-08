@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "FendarOS" }],
+        "Description": "Shows the volume and brightness pop-ups low on the screen, just above the dock",
+        "EnabledByDefault": true,
+        "Icon": "audio-volume-high",
+        "Id": "fendarososd",
+        "License": "GPL-3.0-or-later",
+        "Name": "FendarOS pop-up position",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}
