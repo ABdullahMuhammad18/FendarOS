@@ -396,6 +396,8 @@ EOF
     if [[ $CHROOT -eq 0 ]]; then /usr/local/sbin/fendaros-firewall || true; fi
     # Battery protection and sleep-then-hibernate where the PC supports them.
     systemctl enable fendaros-power.service >/dev/null 2>&1 || true
+    # The signed FendarOS update source (from the fendaros package), switched on at start-up.
+    systemctl enable fendaros-updates-source.service >/dev/null 2>&1 || true
     # Kernel and network hardening (files/etc/sysctl.d/90-fendaros.conf).
     if [[ $CHROOT -eq 0 ]]; then sysctl --system >/dev/null 2>&1 || true; fi
     ok "Firewall on, AppArmor on, kernel hardening, automatic security updates"

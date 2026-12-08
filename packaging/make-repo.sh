@@ -43,4 +43,4 @@ automatically. Systems installed before it existed can join with:
 
     curl -fsSL https://raw.githubusercontent.com/ABdullahMuhammad18/FendarOS/apt/join.sh | sudo bash
 MD
-echo "update source ready: $(cat dists/stable/main/binary-amd64/Packages | grep -c '^Package:') package(s)"
+echo "update source ready: $(grep -c '^Package:' dists/stable/main/binary-amd64/Packages) package(s)"

@@ -1,0 +1,12 @@
+[Unit]
+Description=FendarOS: turn on the signed FendarOS update source
+ConditionPathExists=/usr/share/fendaros/apt/fendaros.sources
+ConditionPathExists=!/etc/apt/sources.list.d/fendaros.sources
+Before=apt-daily.service packagekit.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/install -m 644 /usr/share/fendaros/apt/fendaros.sources /etc/apt/sources.list.d/fendaros.sources
+
+[Install]
+WantedBy=multi-user.target

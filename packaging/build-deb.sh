@@ -28,7 +28,10 @@ chmod -R u+rwX,go+rX,go-w "$STAGE/usr"
 
 if [[ -n "$KEYRING" ]]; then
     install -D -m 644 "$KEYRING" "$STAGE/usr/share/keyrings/fendaros-archive-keyring.gpg"
-    install -D -m 644 "$ROOT/packaging/fendaros.sources" "$STAGE/etc/apt/sources.list.d/fendaros.sources"
+    # The source itself goes into /etc/apt on a running system (postinst, or at
+    # start-up by fendaros-updates-source.service), never inside an image build,
+    # where apt must not depend on it.
+    install -D -m 644 "$ROOT/packaging/fendaros.sources" "$STAGE/usr/share/fendaros/apt/fendaros.sources"
 fi
 
 # Depends: what FendarOS cannot work without (lines marked ! in the lists the
@@ -71,6 +74,9 @@ cat > "$STAGE/DEBIAN/postinst" <<'POST'
 set -e
 [ "$1" = configure ] || exit 0
 if [ -d /run/systemd/system ] || [ "${FENDAROS_FORCE_UPDATE:-}" = 1 ]; then
+    if [ -f /usr/share/fendaros/apt/fendaros.sources ]; then
+        install -m 644 /usr/share/fendaros/apt/fendaros.sources /etc/apt/sources.list.d/fendaros.sources
+    fi
     bash /usr/lib/fendaros/setup.sh --update || echo "FendarOS: some settings could not be re-applied; see /var/log/fendaros-setup.log" >&2
 fi
 exit 0
