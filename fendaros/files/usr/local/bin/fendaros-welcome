@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# FendarOS Welcome: the first-run helper (also in the app menu as "FendarOS Welcome").
+set -u
+
+STATE="${XDG_CONFIG_HOME:-$HOME/.config}/fendaros"
+MARK="$STATE/welcome-done"
+TITLE="FendarOS Welcome"
+ICON=fendaros
+
+if [[ "${1:-}" == "--first-run" ]]; then
+    [[ -e "$MARK" ]] && exit 0
+    grep -qw 'boot=live' /proc/cmdline 2>/dev/null && exit 0   # not in the live session
+    mkdir -p "$STATE"
+    date -Iseconds > "$MARK"
+    sleep 4   # let the desktop finish appearing
+fi
+
+command -v kdialog >/dev/null || { echo "kdialog is missing" >&2; exit 1; }
+
+term() { konsole --hide-menubar -p "TerminalMargin=12" -e bash -c "$1; echo; read -r -p 'Press Enter to close.' _" ; }
+
+info() { kdialog --title "$TITLE" --icon "$ICON" --msgbox "$(printf '%b' "$1")"; }
+
+face() {
+    if ! command -v howdy >/dev/null && ! compgen -G "/usr/lib/fendaros/debs/howdy_*.deb" >/dev/null; then
+        info "Face unlock isn't installed on this PC.\n\nOpen Konsole and run:\n  sudo /usr/lib/fendaros/setup.sh\nto add it."
+        return
+    fi
+    kdialog --title "$TITLE" --icon "$ICON" --yesno \
+"Face unlock works like Windows Hello: look at the camera to log in, unlock the screen or approve admin prompts.
+
+It needs a Windows Hello (infrared) camera to be safe and to work in the dark.
+Your password keeps working too, and your face data never leaves this PC.
+
+Set it up now? A terminal will guide you. The first time, it also builds the face engine for your PC (5 to 15 minutes, needs internet)." || return
+    term "/usr/local/bin/fendaros-face setup"
+}
+
+bottles() {
+    info "Two ways to run Windows apps on FendarOS:\n\n• Double-click any .exe or .msi file: it opens with Wine.\n\n• Bottles (recommended for bigger apps and games): keeps each app in its own sealed 'bottle', so a bad app can't touch the rest of the PC.\n\nDiscover will now open Bottles — press Install."
+    plasma-discover appstream://com.usebottles.bottles >/dev/null 2>&1 &
+}
+
+vm() {
+    if ! command -v virt-manager >/dev/null; then
+        info "Virtual machines aren't installed. Run 'sudo /usr/lib/fendaros/setup.sh' in Konsole to add them."
+        return
+    fi
+    info "Run Windows 11 (or any other OS) in a sealed virtual machine — it can't change FendarOS.\n\n1. Download the Windows 11 ISO from microsoft.com/software-download/windows11 (or any Linux ISO).\n2. In Virtual Machine Manager: File → New Virtual Machine → Local install media → pick the ISO.\n3. Give it 4 GB RAM or more and 64 GB disk, then Finish.\n\nTPM 2.0 and Secure Boot are added for Windows 11 automatically.\n\nTip: if it says you have no permission, log out and back in once."
+    virt-manager >/dev/null 2>&1 &
+}
+
+look() {
+    local choice
+    choice=$(kdialog --title "$TITLE" --icon "$ICON" --radiolist "Choose your look" dark "Dark glass (default)" on light "Light glass" off) || return
+    /usr/local/bin/fendaros-apply-theme "--$choice"
+    info "Done. Apps you already had open switch fully after you reopen them."
+}
+
+about() {
+    info "FendarOS 1.0 — based on Debian 13 (trixie)\n\n• KDE Plasma 6 desktop with glass blur, a floating dock and traffic-light window buttons\n• Windows apps through Wine and Bottles\n• Face unlock with Howdy (Windows Hello-style)\n• Security: firewall on, AppArmor, hardened kernel settings, automatic security updates, sandboxed Flatpak apps\n• Isolated spaces: virtual machines (Windows 11 ready) and Distrobox containers\n• Light: compressed RAM swap, quick animations, light file indexing\n\nMore: https://fendaro.online"
+}
+
+while true; do
+    pick=$(kdialog --title "$TITLE" --icon "$ICON" --menu "Welcome to FendarOS. What would you like to set up?" \
+        face   "Face unlock (Windows Hello-style)" \
+        bottles "Run Windows apps" \
+        vm     "Virtual machine for Windows 11 or another OS" \
+        look   "Dark or light look" \
+        update "Check for updates" \
+        about  "What's in FendarOS") || exit 0
+    case "$pick" in
+        face) face ;;
+        bottles) bottles ;;
+        vm) vm ;;
+        look) look ;;
+        update) plasma-discover --mode update >/dev/null 2>&1 & ;;
+        about) about ;;
+    esac
+done

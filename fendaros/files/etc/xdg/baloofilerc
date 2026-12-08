@@ -1,0 +1,3 @@
+# Index file names only (not contents): search stays fast and light on older PCs.
+[General]
+only basic indexing=true

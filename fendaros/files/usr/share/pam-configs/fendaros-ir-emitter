@@ -1,0 +1,6 @@
+Name: Turn on the IR camera light before face unlock (FendarOS)
+Default: no
+Priority: 513
+Auth-Type: Primary
+Auth:
+	optional	pam_exec.so quiet /usr/local/bin/linux-enable-ir-emitter run

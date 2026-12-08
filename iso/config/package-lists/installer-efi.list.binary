@@ -1,0 +1,7 @@
+# Kept on the ISO so the installer can set up the boot loader without internet (UEFI PCs).
+# The signed GRUB and shim keep Secure Boot working.
+grub-efi
+grub-efi-amd64
+grub-efi-amd64-signed
+shim-signed
+efibootmgr

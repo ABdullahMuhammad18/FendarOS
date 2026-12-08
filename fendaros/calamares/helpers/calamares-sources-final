@@ -1,0 +1,16 @@
+#!/bin/sh
+# FendarOS: write the installed system's package sources (Debian 13 + updates + security),
+# with contrib and non-free so Wine helpers, Intel media drivers and firmware keep updating.
+CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g")
+RELEASE="trixie"
+AREAS="main contrib non-free non-free-firmware"
+
+rm -f "$CHROOT/etc/apt/sources.list.d/debian.sources"
+cat << EOF2 > "$CHROOT/etc/apt/sources.list"
+# See https://wiki.debian.org/SourcesList for more information.
+deb http://deb.debian.org/debian $RELEASE $AREAS
+deb http://deb.debian.org/debian $RELEASE-updates $AREAS
+deb http://security.debian.org/debian-security/ $RELEASE-security $AREAS
+EOF2
+
+exit 0

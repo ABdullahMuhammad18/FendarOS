@@ -1,0 +1,5 @@
+# Only on the live ISO: the graphical installer.
+!calamares
+!calamares-settings-debian
+x11-xserver-utils
+cryptsetup

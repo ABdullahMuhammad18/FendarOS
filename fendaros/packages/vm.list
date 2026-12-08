@@ -1,0 +1,13 @@
+# Isolated spaces: full virtual machines (Windows 11 or any OS) and Linux containers.
+!qemu-system-x86
+qemu-utils
+!libvirt-daemon-system
+libvirt-clients
+!virt-manager
+ovmf
+swtpm
+swtpm-tools
+virtiofsd
+dnsmasq-base
+distrobox
+podman

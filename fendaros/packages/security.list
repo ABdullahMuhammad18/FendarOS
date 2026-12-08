@@ -1,0 +1,11 @@
+# Security layers: mandatory access control, firewall, automatic security updates, firmware updates.
+!apparmor
+apparmor-utils
+apparmor-profiles
+apparmor-profiles-extra
+!ufw
+plasma-firewall
+unattended-upgrades
+apt-listchanges
+fwupd
+plasma-discover-backend-fwupd

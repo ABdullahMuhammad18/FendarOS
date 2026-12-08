@@ -1,0 +1,12 @@
+# Intel graphics, CPU microcode, Wi-Fi, sound and thermal control.
+intel-microcode
+intel-media-va-driver-non-free
+mesa-va-drivers
+mesa-vulkan-drivers
+vainfo
+thermald
+firmware-intel-graphics
+firmware-intel-misc
+firmware-iwlwifi
+firmware-sof-signed
+firmware-misc-nonfree

@@ -1,0 +1,27 @@
+#!/bin/sh
+# live-build settings for the FendarOS installer ISO (Debian 13 "trixie", amd64).
+set -e
+
+lb config noauto \
+    --mode debian \
+    --distribution trixie \
+    --architectures amd64 \
+    --archive-areas "main contrib non-free non-free-firmware" \
+    --binary-image iso-hybrid \
+    --bootloaders "syslinux grub-efi" \
+    --debian-installer none \
+    --firmware-chroot false \
+    --firmware-binary false \
+    --linux-flavours amd64 \
+    --memtest none \
+    --security true \
+    --updates true \
+    --apt-recommends true \
+    --cache-packages false \
+    --chroot-squashfs-compression-type xz \
+    --iso-application "FendarOS 1.0" \
+    --iso-publisher "FendarOS" \
+    --iso-volume "FendarOS 1.0" \
+    --image-name fendaros \
+    --bootappend-live "boot=live components quiet splash hostname=fendaros username=user" \
+    "${@}"

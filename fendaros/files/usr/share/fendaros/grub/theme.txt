@@ -1,0 +1,45 @@
+# FendarOS boot menu (GRUB 2 theme)
+title-text: ""
+desktop-image: "background.png"
+desktop-color: "#05070f"
+terminal-font: "Inter Regular 18"
+
++ boot_menu {
+    left = 33%
+    top = 47%
+    width = 34%
+    height = 27%
+    item_font = "Inter Regular 20"
+    selected_item_font = "Inter Medium Regular 20"
+    item_color = "#c3cdf0"
+    selected_item_color = "#ffffff"
+    item_height = 40
+    item_padding = 14
+    item_spacing = 16
+    icon_width = 0
+    icon_height = 0
+    item_icon_space = 0
+    selected_item_pixmap_style = "select_*.png"
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    text = "Starting the highlighted choice in %d s"
+    left = 0
+    top = 79%
+    width = 100%
+    align = "center"
+    font = "Inter Regular 16"
+    color = "#8fa4d8"
+}
+
++ label {
+    text = "↑ ↓ choose    ·    Enter start    ·    E edit"
+    left = 0
+    top = 83%
+    width = 100%
+    align = "center"
+    font = "Inter Regular 16"
+    color = "#6f80b0"
+}

@@ -1,0 +1,4 @@
+# Kept on the ISO so "Encrypt system" works without internet.
+cryptsetup
+cryptsetup-initramfs
+keyutils

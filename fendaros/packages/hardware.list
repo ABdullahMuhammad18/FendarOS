@@ -1,0 +1,9 @@
+# Extra drivers so the installer ISO works on most PCs, not only Intel ones.
+amd64-microcode
+firmware-amd-graphics
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+firmware-libertas
+bluez-firmware

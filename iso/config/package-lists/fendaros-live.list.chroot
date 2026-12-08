@@ -1,0 +1,5 @@
+# The live system itself; everything else is installed by /usr/lib/fendaros/setup.sh (hook 0500).
+live-boot
+live-config
+live-config-systemd
+ca-certificates

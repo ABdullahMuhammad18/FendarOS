@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FendarOS look
+Comment=Applies the FendarOS theme, top bar and dock once for accounts created before FendarOS was installed
+Exec=/usr/local/bin/fendaros-apply-theme --once
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

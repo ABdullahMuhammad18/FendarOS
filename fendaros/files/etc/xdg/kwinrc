@@ -1,0 +1,26 @@
+# FendarOS window manager defaults: glass blur, traffic-light buttons, genie minimise.
+[org.kde.kdecoration2]
+library=org.kde.kwin.aurorae
+theme=__aurorae__svg__MacTahoe-Dark
+ButtonsOnLeft=XIA
+ButtonsOnRight=
+BorderSize=Tiny
+BorderSizeAuto=false
+
+[Plugins]
+blurEnabled=true
+contrastEnabled=true
+magiclampEnabled=true
+squashEnabled=false
+wobblywindowsEnabled=false
+
+[Effect-blur]
+BlurStrength=12
+NoiseStrength=3
+
+[Windows]
+ElectricBorderMaximize=true
+ElectricBorderTiling=true
+
+[TabBox]
+LayoutName=thumbnail_grid

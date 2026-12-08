@@ -1,0 +1,94 @@
+# FendarOS
+
+A Debian 13 based operating system with a glass-smooth KDE Plasma desktop, Windows app support, Windows Hello-style face unlock, security on by default, and sealed virtual machines for running Windows or any other OS.
+
+![Boot menu](docs/screens/boot-menu.png)
+
+| Boot animation | Disk unlock | After login |
+| --- | --- | --- |
+| ![](docs/screens/boot-animation.png) | ![](docs/screens/disk-unlock.png) | ![](docs/screens/login-splash.png) |
+
+*These are real renders: the boot menu from GRUB in a virtual machine, the boot animation from Plymouth, the splash from Qt. Every release also includes a screenshot of the live desktop, taken by the automatic boot test.*
+
+## What you get
+
+| | |
+| --- | --- |
+| **Desktop** | KDE Plasma 6 on Wayland. A slim glass top bar (menu, app menu, tray, clock) and a floating, centred dock with the app launcher. Frosted blur behind panels, menus and apps, red/yellow/green window buttons on the left, a "genie" minimise animation and quick animations. Dark and light looks. |
+| **Start-up** | Themed boot menu, animated boot screen (with a matching disk-encryption prompt), FendarOS login screen and splash. |
+| **Windows apps** | Wine (64- and 32-bit): double-click an `.exe` or `.msi` to run it. Bottles (one click in FendarOS Welcome) keeps each Windows app in its own sealed "bottle". |
+| **Face unlock** | Howdy with your laptop's Windows Hello infrared camera: sign in, unlock the screen and approve admin prompts by looking at the camera. Includes the IR-light helper many cameras need on Linux. |
+| **Security** | Firewall on (everything incoming blocked), AppArmor, hardened kernel and network settings, automatic security updates, firmware updates, Wi-Fi address privacy, optional full-disk encryption in the installer, Secure Boot support through Debian's signed boot loader. |
+| **Isolated spaces** | Virtual Machine Manager (KVM) with TPM 2.0 and Secure Boot firmware, ready for Windows 11. Distrobox and Podman for other Linux systems in containers. Nothing done inside them can change FendarOS. |
+| **Light and smooth** | Compressed RAM swap (zram), SSD trim, Intel thermal control and video decoding, light file indexing. |
+
+## Get FendarOS
+
+### Option 1: the installer ISO (recommended)
+
+1. Download the newest release from this repository's **Releases** page. If the ISO comes in parts, join them as `HOW-TO-JOIN.txt` explains (GitHub limits single files to 2 GB).
+2. Write it to a USB stick (8 GB or more) with [Rufus](https://rufus.ie) or [balenaEtcher](https://etcher.balena.io). In Rufus, keep "GPT" and "UEFI".
+3. Back up your files. Then boot the PC from the USB stick (often F12, F9 or Esc at power-on).
+4. Pick **Try or install FendarOS**. Look around, then click **Install FendarOS** in the dock.
+   - To keep Windows: choose **Install alongside**. You'll pick Windows or FendarOS at every start.
+   - Tick **Encrypt system** if you want full-disk encryption.
+5. After the restart, **FendarOS Welcome** opens. Set up face unlock, Windows apps and virtual machines there.
+
+Try it in a virtual machine first (VirtualBox, VMware or virt-manager, with 4 GB RAM and 40 GB disk). That way nothing on your PC changes.
+
+### Option 2: turn an existing Debian 13 into FendarOS
+
+Install Debian 13 from [debian.org](https://www.debian.org/download). At "Software selection", untick everything except **standard system utilities**. Then run:
+
+```bash
+sudo apt install git
+git clone https://github.com/<your-account>/FendarOS
+cd FendarOS
+./install.sh
+```
+
+This takes 30 to 60 minutes. Options: `--light` (light look by default), `--no-face`, `--no-windows`, `--no-vm`. You can safely run it again. If a part fails (for example a download), the rest still installs and the summary tells you what to retry.
+
+## Using it
+
+- **FendarOS Welcome** (in the app menu): face unlock, Windows apps, virtual machines, dark/light look.
+- **Face unlock:** run `fendaros-face setup`. At the login or lock screen, press Enter and look at the camera. Your password always works too. Other commands: `fendaros-face add | on | off | remove | status`.
+- **Windows 11 in a VM:** open Virtual Machine Manager, then New VM → pick the Windows 11 ISO. TPM and Secure Boot are added automatically.
+- **Look:** `fendaros-apply-theme --dark`, `--light`, or `--layout` (restores the top bar and dock).
+
+## Honest limits
+
+- **Windows apps:** many programs and games run, but not all. Anti-cheat games, the newest Microsoft Office and Adobe apps, and drivers usually don't. For those, use a Windows 11 virtual machine or keep Windows alongside.
+- **Face unlock:** this is safe only with an infrared (Windows Hello) camera. A normal webcam can be fooled by a photo. Logging in by face doesn't unlock KDE Wallet, so apps that store passwords there may ask once. Face unlock can't unlock an encrypted disk at power-on.
+- **Look:** FendarOS borrows ideas from macOS Tahoe and Windows 11 (glass, traffic-light buttons, a centred dock). It isn't a copy of either, and it doesn't use their logos, icons or wallpapers.
+- **Hardware:** built and tested for Intel graphics. AMD works with the included drivers. NVIDIA cards need the proprietary driver from Debian's `nvidia-driver` package for smooth blur.
+- The boot menu still names the system "Debian GNU/Linux", because Debian's Secure Boot loader needs that name to start.
+- If your PC won't start from the USB stick, turn off Secure Boot in its firmware settings while installing.
+
+## Build it yourself
+
+Every push to `main` runs [`.github/workflows/build-iso.yml`](.github/workflows/build-iso.yml) on GitHub's free servers:
+
+1. Quick checks: shellcheck, configs, the Plasma layout script, QML, and the boot animation rendered with the real Plymouth.
+2. `install.sh` on a fresh Debian 13.
+3. The ISO build (live-build in a Debian 13 container).
+4. A boot test in a virtual machine: it must reach the login screen and the live desktop. Screenshots are saved.
+5. A GitHub release with the ISO.
+
+Keep the repository **public**: GitHub then gives it unlimited free build minutes and storage.
+
+To build locally on Debian 13 (about 30 GB free disk space, 1 to 2 hours): `sudo ./build-iso.sh`. The ISO lands in `output/`.
+
+| Path | What it is |
+| --- | --- |
+| `fendaros/setup.sh` | Turns Debian 13 into FendarOS. Used by `install.sh` and by the ISO build. |
+| `fendaros/packages/*.list` | Package lists. A `!` marks a must-have package. |
+| `fendaros/files/` | Files copied onto the system: theme, boot screen, login screen, settings, tools. |
+| `fendaros/calamares/` | Installer branding, steps and slideshow. |
+| `iso/` | live-build configuration for the ISO. |
+| `art/` | Logo source and the script that renders every image (`python3 art/generate.py`). |
+| `tests/` | Checks used locally and in CI. |
+
+## Credits
+
+FendarOS is built on Debian, KDE Plasma, MacTahoe-kde by vinceliuice, Howdy, linux-enable-ir-emitter, Wine, Papirus icons and the Inter font. See [NOTICE.md](NOTICE.md) for licenses. FendarOS is an independent project, not affiliated with Debian, KDE, Microsoft or Apple.

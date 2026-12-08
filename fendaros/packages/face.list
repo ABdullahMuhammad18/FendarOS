@@ -1,0 +1,22 @@
+# Face unlock (Howdy) build and runtime needs.
+!v4l-utils
+!python3-opencv
+!python3-numpy
+!python3-pip
+!python3-setuptools
+!python3-wheel
+!python3-dev
+!cmake
+!build-essential
+!meson
+!ninja-build
+!pkg-config
+!libpam0g-dev
+!libevdev-dev
+!libinih-dev
+!debhelper
+!dpkg-dev
+!fakeroot
+libopenblas-dev
+liblapack-dev
+bzip2

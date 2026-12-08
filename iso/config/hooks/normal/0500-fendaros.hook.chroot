@@ -1,0 +1,4 @@
+#!/bin/sh
+# Turn the live system into FendarOS (same script as install.sh uses on an installed Debian).
+set -e
+bash /usr/lib/fendaros/setup.sh --chroot --strict

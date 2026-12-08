@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# FendarOS face unlock (Windows Hello-style), built on Howdy and an IR camera.
+#
+#   fendaros-face setup     guided setup: find the IR camera, light it, learn your face, turn face unlock on
+#   fendaros-face add       learn your face again (another angle, glasses, different light)
+#   fendaros-face on        use face unlock at login, lock screen and admin prompts
+#   fendaros-face off       stop using face unlock (your password always keeps working)
+#   fendaros-face remove    forget your face
+#   fendaros-face status    show what is set up
+#
+# Run it as yourself (not with sudo); it asks for your password when it needs admin rights.
+# Your password always works too: at the login or lock screen, press Enter to look at the
+# camera, or type your password as usual.
+set -Eeuo pipefail
+
+ME="${SUDO_USER:-$(id -un)}"
+CONFIG=/etc/howdy/config.ini
+IRTOOL=/usr/local/bin/linux-enable-ir-emitter
+POLKIT_DROPIN=/etc/systemd/system/polkit-agent-helper@.service.d/fendaros-face.conf
+
+say()  { printf '\e[1;36m==>\e[0m %s\n' "$*"; }
+ok()   { printf '\e[32m  ✓ %s\e[0m\n' "$*"; }
+warn() { printf '\e[33m  ! %s\e[0m\n' "$*"; }
+die()  { printf '\e[31m  ✗ %s\e[0m\n' "$*" >&2; exit 1; }
+ask()  { local r; read -r -p "  $1 [y/N] " r; [[ "$r" =~ ^[Yy] ]]; }
+pause_end() { if [[ -t 0 ]]; then read -r -p "  Press Enter to close." _; fi; }
+
+asroot() {
+    if [[ $EUID -eq 0 ]]; then "$@"; return; fi
+    if id -nG "$ME" | tr ' ' '\n' | grep -qx sudo; then sudo "$@"; else pkexec "$@"; fi
+}
+
+# After the Howdy package is installed: keep it off until a face is enrolled,
+# and never keep pictures of login attempts.
+after_install() {
+    pam-auth-update --disable howdy
+    if [[ -f "$CONFIG" ]]; then
+        sed -i 's/^save_failed = .*/save_failed = false/; s/^save_successful = .*/save_successful = false/' "$CONFIG"
+    fi
+}
+
+need_howdy() {
+    if ! command -v howdy >/dev/null 2>&1; then
+        local deb
+        deb="$(find /usr/lib/fendaros/debs -name 'howdy_*.deb' 2>/dev/null | head -1)"
+        [[ -n "$deb" ]] || die "Face unlock is not installed. Run: sudo /usr/lib/fendaros/setup.sh (it adds it)."
+        say "Installing the face recognition engine for this PC"
+        echo "  This happens once. It downloads about 30 MB and builds the engine for your processor,"
+        echo "  which takes 5 to 15 minutes. Keep the PC plugged in and online."
+        getent hosts github.com >/dev/null 2>&1 || die "No internet connection. Connect and try again."
+        asroot apt-get update -qq || true
+        asroot env DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb" || die "Installing Howdy failed (see the messages above)."
+        asroot "$0" _after-install
+        ok "Face recognition engine installed"
+    fi
+    [[ -f "$CONFIG" ]] || die "Howdy's config ($CONFIG) is missing."
+}
+
+# List video devices as "path|name|is_ir".
+cameras() {
+    local d name path
+    for d in /sys/class/video4linux/video*; do
+        [[ -e "$d" ]] || continue
+        name="$(cat "$d/name" 2>/dev/null || echo unknown)"
+        path="/dev/$(basename "$d")"
+        # Only capture nodes (index 0) are real cameras.
+        [[ "$(cat "$d/index" 2>/dev/null || echo 0)" == 0 ]] || continue
+        if [[ "$name" =~ [Ii][Rr]([^a-z]|$)|[Ii]nfrared ]]; then echo "$path|$name|1"; else echo "$path|$name|0"; fi
+    done
+}
+
+stable_path() {
+    # Prefer /dev/v4l/by-path/..., which keeps pointing at the same camera after a reboot.
+    local dev="$1" link
+    for link in /dev/v4l/by-path/*; do
+        [[ "$(readlink -f "$link")" == "$dev" ]] && { echo "$link"; return; }
+    done
+    echo "$dev"
+}
+
+pick_camera() {
+    local -a list=()
+    mapfile -t list < <(cameras)
+    ((${#list[@]})) || die "No camera found. Is the camera switched on (some laptops have a key or slider)?"
+    local line ir=""
+    for line in "${list[@]}"; do [[ "${line##*|}" == 1 ]] && { ir="${line%%|*}"; break; }; done
+    if [[ -z "$ir" && -x "$IRTOOL" ]]; then
+        # The IR helper can tell which cameras only see in grey (= infrared).
+        ir="$("$IRTOOL" --grey-devices 2>/dev/null | grep -o '/dev/video[0-9]*' | head -1 || true)"
+    fi
+    echo "  Cameras found:" >&2
+    local i=1
+    for line in "${list[@]}"; do
+        printf '   %d) %s  (%s)%s\n' "$i" "${line%%|*}" "$(cut -d'|' -f2 <<<"$line")" "$([[ "${line%%|*}" == "$ir" ]] && echo '  ← infrared')" >&2
+        i=$((i + 1))
+    done
+    if [[ -n "$ir" ]]; then
+        echo "$ir"
+        return
+    fi
+    warn "No infrared camera was recognised automatically." >&2
+    local n
+    read -r -p "  Number of the camera to use: " n
+    if ! [[ "$n" =~ ^[0-9]+$ ]] || (( n < 1 || n > ${#list[@]} )); then die "No camera chosen."; fi
+    line="${list[$((n - 1))]}"
+    echo "${line%%|*}"
+}
+
+set_config() {
+    # set_config key value   (section-independent: keys are unique in Howdy's config)
+    asroot sed -i "s|^$1 = .*|$1 = $2|" "$CONFIG"
+}
+
+enable_face() {
+    asroot pam-auth-update --enable howdy
+    # polkit 126+ runs password prompts in a sandbox without cameras; let face unlock in.
+    asroot mkdir -p "$(dirname "$POLKIT_DROPIN")"
+    printf '# FendarOS face unlock: let admin prompts use the camera.\n[Service]\nPrivateDevices=no\nDeviceAllow=char-video4linux rw\nProtectHome=read-only\n' \
+        | asroot tee "$POLKIT_DROPIN" >/dev/null
+    asroot systemctl daemon-reload || true
+}
+
+cmd_setup() {
+    need_howdy
+    say "FendarOS face unlock setup"
+    echo "  This works best with a Windows Hello (infrared) camera: it then also works in the dark and"
+    echo "  cannot be fooled by a photo. Your face data never leaves this PC."
+    echo
+    local dev path
+    dev="$(pick_camera)"
+    path="$(stable_path "$dev")"
+    set_config device_path "$path"
+    ok "Using camera $path"
+
+    if [[ -x "$IRTOOL" ]]; then
+        echo
+        echo "  Many IR cameras need a one-time step so their infrared light switches on under Linux."
+        if ask "Set up the infrared light now? (recommended the first time; takes 1–5 minutes)"; then
+            echo "  Follow the steps on screen: choose 'IR Enabler', then answer whether the camera's light flashes."
+            "$IRTOOL" configure || warn "The IR light setup did not finish; face unlock may still work in good light."
+            asroot pam-auth-update --enable fendaros-ir-emitter
+            ok "The IR light will switch on whenever face unlock runs"
+        fi
+        "$IRTOOL" run >/dev/null 2>&1 || true
+    fi
+
+    echo
+    say "Now look straight at the camera for a few seconds"
+    asroot howdy -U "$ME" -y add || die "Could not learn your face. If it says the frames were too dark, run 'fendaros-face setup' again and set up the infrared light."
+    ok "Face learned"
+    enable_face
+    ok "Face unlock is ON for login, lock screen and admin prompts"
+    echo
+    echo "  Try it: lock the screen (Meta+L), look at the camera and press Enter."
+    echo "  Tip: run 'fendaros-face add' with and without glasses for better recognition."
+    pause_end
+}
+
+cmd_add()    { need_howdy; "$IRTOOL" run >/dev/null 2>&1 || true; asroot howdy -U "$ME" -y add; ok "Added"; }
+cmd_on()     { need_howdy; enable_face; ok "Face unlock is ON"; }
+cmd_off()    { asroot pam-auth-update --disable howdy fendaros-ir-emitter; ok "Face unlock is OFF (password only)"; }
+cmd_remove() { need_howdy; asroot howdy -U "$ME" -y clear; cmd_off; ok "Your face data was deleted"; }
+cmd_status() {
+    if ! command -v howdy >/dev/null 2>&1; then echo "Face unlock: not installed"; return; fi
+    if grep -q pam_howdy /etc/pam.d/common-auth 2>/dev/null; then echo "Face unlock: ON"; else echo "Face unlock: OFF"; fi
+    echo "Camera: $(sed -n 's/^device_path = //p' "$CONFIG" 2>/dev/null)"
+    if grep -q linux-enable-ir-emitter /etc/pam.d/common-auth 2>/dev/null; then echo "IR light helper: ON"; else echo "IR light helper: OFF"; fi
+    asroot howdy -U "$ME" list 2>/dev/null || true
+}
+
+case "${1:-setup}" in
+    _after-install) [[ $EUID -eq 0 ]] || die "internal command, run as root"; after_install ;;
+    setup) cmd_setup ;;
+    add) cmd_add ;;
+    on) cmd_on ;;
+    off) cmd_off ;;
+    remove) cmd_remove ;;
+    status) cmd_status ;;
+    -h|--help|help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "Unknown command '$1' (try: fendaros-face --help)" ;;
+esac

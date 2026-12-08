@@ -1,0 +1,27 @@
+#!/bin/sh
+# Brand the live ISO's boot menus. Runs in binary/ after live-build wrote the menus.
+set -e
+ART=../config/fendaros-art
+
+if [ -d boot/grub ]; then
+    cp "$ART/splash-uefi.png" boot/grub/splash.png
+    for f in boot/grub/*.cfg; do
+        [ -f "$f" ] || continue
+        sed -i -e 's/Live system (\([a-z0-9]*\) fail-safe mode)/FendarOS (safe graphics)/g' \
+               -e 's/Live system (\([a-z0-9]*\))/Try or install FendarOS/g' \
+               -e 's/Live system/FendarOS/g' "$f"
+    done
+    if [ -f boot/grub/live-theme/theme.txt ]; then
+        sed -i 's/^title-text:.*/title-text: ""/' boot/grub/live-theme/theme.txt
+    fi
+fi
+
+if [ -d isolinux ]; then
+    cp "$ART/splash-bios.png" isolinux/splash.png
+    for f in isolinux/*.cfg; do
+        [ -f "$f" ] || continue
+        sed -i -e 's/Live system (\([a-z0-9]*\) fail-safe mode)/FendarOS (safe graphics)/g' \
+               -e 's/Live system (\([a-z0-9]*\))/Try or install FendarOS/g' \
+               -e 's/Live system/FendarOS/g' "$f"
+    done
+fi

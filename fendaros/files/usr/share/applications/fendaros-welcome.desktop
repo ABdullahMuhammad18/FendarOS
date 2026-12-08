@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FendarOS Welcome
+GenericName=Set up your PC
+Comment=Face unlock, Windows apps, virtual machines and theme
+Exec=/usr/local/bin/fendaros-welcome
+Icon=fendaros
+Terminal=false
+Categories=System;Settings;
+Keywords=setup;face;hello;windows;wine;bottles;vm;theme;

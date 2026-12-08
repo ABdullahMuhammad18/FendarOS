@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "FendarOS"
+            }
+        ],
+        "Category": "",
+        "Description": "FendarOS Glass: frosted panels, a floating dock and traffic-light window buttons",
+        "EnabledByDefault": true,
+        "Id": "org.fendaros.desktop",
+        "License": "GPL-3.0-or-later",
+        "Name": "FendarOS Glass",
+        "Version": "1.0",
+        "Website": "https://fendaro.online"
+    },
+    "X-KDE-fallbackPackage": "org.kde.breeze.desktop",
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-MainScript": "defaults"
+}

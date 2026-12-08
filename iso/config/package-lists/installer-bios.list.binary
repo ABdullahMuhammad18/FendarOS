@@ -1,0 +1,3 @@
+# Kept on the ISO so the installer can set up the boot loader without internet (BIOS PCs).
+# grub-pc conflicts with grub-efi-amd64, so it has its own list.
+grub-pc
