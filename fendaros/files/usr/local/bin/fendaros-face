@@ -17,6 +17,8 @@ ME="${SUDO_USER:-$(id -un)}"
 CONFIG=/etc/howdy/config.ini
 IRTOOL=/usr/local/bin/linux-enable-ir-emitter
 POLKIT_DROPIN=/etc/systemd/system/polkit-agent-helper@.service.d/fendaros-face.conf
+# Tells the lock screen to say "Look at the camera" (it may only read pictures).
+FACE_MARKER=/etc/fendaros/auth/face.png
 
 say()  { printf '\e[1;36m==>\e[0m %s\n' "$*"; }
 ok()   { printf '\e[32m  ✓ %s\e[0m\n' "$*"; }
@@ -34,6 +36,7 @@ asroot() {
 # and never keep pictures of login attempts.
 after_install() {
     pam-auth-update --disable howdy
+    rm -f "$FACE_MARKER"
     if [[ -f "$CONFIG" ]]; then
         sed -i 's/^save_failed = .*/save_failed = false/; s/^save_successful = .*/save_successful = false/' "$CONFIG"
     fi
@@ -118,6 +121,7 @@ enable_face() {
     printf '# FendarOS face unlock: let admin prompts use the camera.\n[Service]\nPrivateDevices=no\nDeviceAllow=char-video4linux rw\nProtectHome=read-only\n' \
         | asroot tee "$POLKIT_DROPIN" >/dev/null
     asroot systemctl daemon-reload || true
+    asroot install -D -m 644 /usr/share/fendaros/auth-marker.png "$FACE_MARKER"
 }
 
 cmd_setup() {
@@ -158,7 +162,7 @@ cmd_setup() {
 
 cmd_add()    { need_howdy; "$IRTOOL" run >/dev/null 2>&1 || true; asroot howdy -U "$ME" -y add; ok "Added"; }
 cmd_on()     { need_howdy; enable_face; ok "Face unlock is ON"; }
-cmd_off()    { asroot pam-auth-update --disable howdy fendaros-ir-emitter; ok "Face unlock is OFF (password only)"; }
+cmd_off()    { asroot pam-auth-update --disable howdy fendaros-ir-emitter; asroot rm -f "$FACE_MARKER"; ok "Face unlock is OFF (password only)"; }
 cmd_remove() { need_howdy; asroot howdy -U "$ME" -y clear; cmd_off; ok "Your face data was deleted"; }
 cmd_status() {
     if ! command -v howdy >/dev/null 2>&1; then echo "Face unlock: not installed"; return; fi

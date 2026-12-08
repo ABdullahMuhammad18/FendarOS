@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Simple app names in window titles ("Home — Files" instead of "Home — Dolphin").
+
+Apps put their own name in their window titles, from their translation catalog.
+This writes a tiny catalog for each app, in the language "en@fendaros", that
+translates only the app's name. English sessions list that language first
+(/etc/xdg/plasma-workspace/env/fendaros-app-names.sh); everything not in it
+falls through to normal English. Other languages are not touched.
+
+Input on stdin, one app per line:  domain|simple name|original name;other names
+Run by fendaros-app-names (so after every package change).
+"""
+import glob
+import gettext
+import os
+import struct
+import sys
+
+OUT = os.environ.get("FENDAROS_TITLES_DIR", "/usr/share/locale/en@fendaros/LC_MESSAGES")
+MARK = "X-FendarOS: simple app names"
+CONTEXTS = ["", "@title", "@title:window", "@info:title", "@label"]
+
+
+def known_keys(domain, names):
+    """Message keys (with their contexts) the app really uses for its name."""
+    keys = set()
+    for mo in sorted(glob.glob(f"/usr/share/locale/*/LC_MESSAGES/{domain}.mo"))[:6]:
+        try:
+            with open(mo, "rb") as f:
+                catalog = gettext.GNUTranslations(f)._catalog
+        except Exception:
+            continue
+        for key in catalog:
+            key = key[0] if isinstance(key, tuple) else key
+            if not isinstance(key, str):
+                continue
+            ctx, sep, msgid = key.rpartition("\x04")
+            if msgid in names:
+                keys.add(key)
+    return keys
+
+
+def write_mo(path, entries):
+    """Write a GNU .mo file (same layout as Python's Tools/i18n/msgfmt.py)."""
+    keys = sorted(entries)
+    ids = strs = b""
+    offsets = []
+    for k in keys:
+        kb, vb = k.encode(), entries[k].encode()
+        offsets.append((len(ids), len(kb), len(strs), len(vb)))
+        ids += kb + b"\0"
+        strs += vb + b"\0"
+    keystart = 7 * 4 + 16 * len(keys)
+    valuestart = keystart + len(ids)
+    koffsets, voffsets = [], []
+    for o1, l1, o2, l2 in offsets:
+        koffsets += [l1, o1 + keystart]
+        voffsets += [l2, o2 + valuestart]
+    data = struct.pack("Iiiiiii", 0x950412DE, 0, len(keys), 7 * 4, 7 * 4 + len(keys) * 8, 0, 0)
+    data += struct.pack(f"{len(koffsets + voffsets)}i", *(koffsets + voffsets)) + ids + strs
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def main():
+    wanted = {}
+    for line in sys.stdin.read().splitlines():
+        parts = line.split("|")
+        if len(parts) != 3 or not parts[0]:
+            continue
+        domain, simple, names = parts
+        names = [n for n in names.split(";") if n and n != simple]
+        if names:
+            wanted.setdefault(domain, []).append((simple, names))
+
+    os.makedirs(OUT, exist_ok=True)
+    for domain, apps in wanted.items():
+        entries = {"": f"Content-Type: text/plain; charset=UTF-8\nX-Generator: {MARK}\n"}
+        for simple, names in apps:
+            keys = known_keys(domain, set(names))
+            for name in names:
+                for ctx in CONTEXTS:
+                    keys.add(f"{ctx}\x04{name}" if ctx else name)
+            for key in keys:
+                entries[key] = simple
+        write_mo(os.path.join(OUT, f"{domain}.mo"), entries)
+
+    # Remove catalogs of apps that are gone (only ours).
+    for mo in glob.glob(os.path.join(OUT, "*.mo")):
+        domain = os.path.basename(mo)[:-3]
+        if domain not in wanted:
+            os.remove(mo)
+
+
+if __name__ == "__main__":
+    main()

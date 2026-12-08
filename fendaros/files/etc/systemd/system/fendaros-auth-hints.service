@@ -1,0 +1,12 @@
+[Unit]
+Description=FendarOS: note fingerprint readers for the lock screen
+After=dbus.service
+ConditionPathExists=/usr/local/sbin/fendaros-auth-hints
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fendaros-auth-hints
+TimeoutStartSec=20
+
+[Install]
+WantedBy=graphical.target

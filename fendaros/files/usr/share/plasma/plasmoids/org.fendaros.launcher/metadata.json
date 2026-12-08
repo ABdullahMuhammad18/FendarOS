@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "FendarOS" }],
+        "Category": "Application Launchers",
+        "Description": "FendarOS start menu (pinned apps, recent files, all apps, search) and full-screen app grid",
+        "EnabledByDefault": true,
+        "Icon": "start-here-kde-symbolic",
+        "Id": "org.fendaros.launcher",
+        "License": "GPL-2.0-or-later",
+        "Name": "FendarOS Start",
+        "Version": "1.0",
+        "Website": "https://fendaro.online/"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

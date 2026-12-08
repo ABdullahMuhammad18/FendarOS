@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+    <group name="General">
+        <entry name="icon" type="String">
+            <label>Button icon</label>
+            <default>/usr/share/fendaros/logo.svg</default>
+        </entry>
+        <entry name="launchpad" type="Bool">
+            <label>Open a full-screen grid of all apps instead of the start menu</label>
+            <default>false</default>
+        </entry>
+        <entry name="favorites" type="StringList">
+            <label>Apps pinned the first time the menu is used</label>
+            <default>preferred://browser,org.kde.dolphin.desktop,org.kde.konsole.desktop,systemsettings.desktop,org.kde.discover.desktop,org.kde.kwrite.desktop,org.kde.okular.desktop,org.kde.gwenview.desktop,org.kde.haruna.desktop,org.kde.kcalc.desktop,org.kde.spectacle.desktop,virt-manager.desktop,com.usebottles.bottles.desktop,fendaros-welcome.desktop</default>
+        </entry>
+    </group>
+</kcfg>

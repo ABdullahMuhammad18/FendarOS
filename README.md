@@ -22,13 +22,16 @@
 
 | | |
 | --- | --- |
-| **Desktop** | KDE Plasma 6 on Wayland, in FendarOS violet on near-black. A slim glass top bar (menu, app menu, tray, clock) and a floating, centred dock with the app launcher. Frosted blur behind panels, menus and apps, red/yellow/green window buttons on the left, a "genie" minimise animation and quick animations. Dark and light looks. |
+| **Desktop** | KDE Plasma 6 on Wayland, in FendarOS violet on near-black. A slim glass top bar (Start, app menu, tray, clock) and a floating, centred dock. Frosted blur behind panels, menus and apps, red/yellow/green window buttons on the left, a "genie" minimise animation and quick animations. Dark and light looks. |
+| **Start and all apps** | FendarOS Start (Win key): search apps, files and settings, pinned apps, recent files, all apps A to Z, and your picture with Settings, Lock and Power. The dock's first button (Win+A) opens every app full screen, over the blurred desktop. |
+| **Lock and login screens** | A big clock over your wallpaper; touch a key and your picture and a glass password field appear over a blurred background. With face unlock on, it says "Look at the camera" and unlocks by itself. Built-in profile pictures, or your own photo. |
+| **Feels familiar** | Windows shortcuts (Win+E Files, Win+I Settings, Win+Tab all windows, Win+D desktop, Win+L lock, Win+Shift+S screenshot, Win+↑/↓, Ctrl+Shift+Esc, Alt+Tab) and MacBook touchpad behaviour (tap to click, natural two-finger scrolling, two-finger right click, three fingers up for all windows, four-finger pinch for Start, swipe to switch desktops, swipe back/forward in the browser). |
 | **Start-up** | Themed boot menu; animated boot screen with the chrome F, a filling violet bar and a mountain night scene (with a matching disk-encryption prompt); FendarOS login screen and splash. |
 | **Windows apps** | Wine (64- and 32-bit): double-click an `.exe` or `.msi` to run it. Bottles (one click in FendarOS Welcome) keeps each Windows app in its own sealed "bottle". |
 | **Face unlock** | Howdy with your laptop's Windows Hello infrared camera: sign in, unlock the screen and approve admin prompts by looking at the camera. Includes the IR-light helper many cameras need on Linux. |
 | **Security** | Firewall on (everything incoming blocked), AppArmor, hardened kernel and network settings, automatic security updates, firmware updates, Wi-Fi address privacy, optional full-disk encryption in the installer, Secure Boot support through Debian's signed boot loader. |
 | **Isolated spaces** | Virtual Machine Manager (KVM) with TPM 2.0 and Secure Boot firmware, ready for Windows 11. Distrobox and Podman for other Linux systems in containers. Nothing done inside them can change FendarOS. |
-| **Apps** | Simple names, ready to use: Files, Terminal, App Store, Settings, Web Browser (Firefox), Text Editor, Documents, Photos, Videos, Archives, Calculator, Screenshot, Disks, System Monitor, Passwords, Virtual Machines. Searching an app's original name (e.g. "Dolphin") still finds it. LibreOffice, Spotify, VS Code, Steam and thousands more are one click away in the App Store. |
+| **Apps** | Simple names, in menus and window titles: Files, Terminal, App Store, Settings, Web Browser (Firefox), Text Editor, Documents, Photos, Videos, Archives, Calculator, Screenshot, Disks, System Monitor, Passwords, Virtual Machines. Searching an app's original name (e.g. "Dolphin") still finds it. LibreOffice, Spotify, VS Code, Steam and thousands more are one click away in the App Store. |
 | **Light and smooth** | Compressed RAM swap (zram), SSD trim, Intel thermal control and video decoding, light file indexing. |
 
 ## Get FendarOS
@@ -44,7 +47,7 @@
 4. Pick **Try or install FendarOS**. Look around, then click **Install FendarOS** in the dock.
    - To keep Windows: choose **Install alongside**. You'll pick Windows or FendarOS at every start.
    - Tick **Encrypt system** if you want full-disk encryption.
-5. After the restart, **FendarOS Welcome** opens. Set up face unlock, Windows apps and virtual machines there.
+5. After the restart, **Welcome** opens. Add your picture and set up face unlock, Windows apps and virtual machines there.
 
 Try it in a virtual machine first (VirtualBox, VMware or virt-manager, with 4 GB RAM and 40 GB disk). That way nothing on your PC changes.
 
@@ -63,7 +66,7 @@ This takes 30 to 60 minutes. Options: `--light` (light look by default), `--no-f
 
 ## Using it
 
-- **FendarOS Welcome** (in the app menu): face unlock, Windows apps, virtual machines, dark/light look.
+- **Welcome** (in Start): your picture, dark/light look, face unlock, Windows apps and virtual machines, and a guide to the shortcuts and touchpad gestures.
 - **Face unlock:** run `fendaros-face setup`. At the login or lock screen, press Enter and look at the camera. Your password always works too. Other commands: `fendaros-face add | on | off | remove | status`.
 - **Windows 11 in a VM:** open Virtual Machine Manager, then New VM → pick the Windows 11 ISO. TPM and Secure Boot are added automatically.
 - **Look:** `fendaros-apply-theme --dark`, `--light`, or `--layout` (restores the top bar and dock).

@@ -204,6 +204,47 @@ sh("id; uname -r; plasmashell --version; kwin_wayland --version")
 
 closeall = "pkill -f 'dolphin|konsole|systemsettings|kinfocenter|firefox|plasma-discover|virt-manager|kdialog|fendaros-welcome' ; true"
 
+
+def finish():
+    qemu.kill()
+    with open(os.path.join(OUT, "index.md"), "w") as f:
+        f.write("# FendarOS screenshots\n\n")
+        for name, title in shots:
+            f.write(f"- `{name}.png`: {title}\n")
+    say(f"==> {len(shots)} screenshots in {OUT}")
+
+
+if os.environ.get("TOUR_ONLY") == "diag":
+    # Facts about the live system that the UI work needs (printed into tour-serial.log).
+    say("==> Diagnostics")
+    sh("echo LANG=$LANG LANGUAGE=$LANGUAGE; locale | head -3")
+    sh("ls /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/; "
+       "dpkg -S /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml")
+    sh("ls /usr/share/sddm/themes/; ls /usr/bin/sddm*; cat /etc/sddm.conf.d/*.conf 2>/dev/null | head -20")
+    sh("ls /etc/pam.d/ | tr '\\n' ' '; echo; cat /etc/pam.d/kde-fingerprint /etc/pam.d/kde-smartcard 2>&1 | grep -v '^#'")
+    sh("dpkg -l | awk '/^ii/{print $2}' | grep -E 'fprint|accountsservice|pyqt6|pyside|qml6-module-(qtquick-effects|qt-labs|org-kde-kirigami)|kirigami|qml-module' | tr '\\n' ' '")
+    sh("ls /usr/lib/x86_64-linux-gnu/qt6/plugins/plasma/kcms/systemsettings/ | tr '\\n' ' '")
+    sh("ls /usr/lib/x86_64-linux-gnu/qt6/qml/QtQuick/ | tr '\\n' ' '; echo; ls /usr/lib/x86_64-linux-gnu/qt6/qml/Qt/labs/ | tr '\\n' ' '")
+    sh("cat /etc/apt/sources.list; head -50 /etc/apt/sources.list.d/* 2>/dev/null")
+    sh("flatpak remotes 2>&1")
+    bg("plasma-discover > /tmp/discover.log 2>&1", 45)
+    shot("diag-discover", "Discover")
+    sh("grep -v -i 'qml\\|kirigami\\|qt.svg\\|binding loop' /tmp/discover.log | tail -60", 20)
+    sh("pkill -f plasma-discover; sudo pkcon refresh 2>&1 | tail -15", 240)
+    sh("fwupdmgr get-devices --no-unreported-check 2>&1 | tail -8; sudo fwupdmgr refresh 2>&1 | tail -6", 180)
+    sh("qdbus6 org.kde.KWin /org/kde/KWin/InputDevice org.freedesktop.DBus.Introspectable.Introspect | head -60")
+    sh("dev=$(qdbus6 org.kde.KWin /org/kde/KWin/InputDevice org.kde.KWin.InputDeviceManager.devicesSysNames | head -1); "
+       "echo dev=$dev; qdbus6 org.kde.KWin /org/kde/KWin/InputDevice/$dev org.freedesktop.DBus.Introspectable.Introspect | grep -o 'property name=\"[a-zA-Z]*\" type=\"[a-z]*\" access=\"[a-z]*\"' | tr '\\n' ' '")
+    sh("qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.shortcutNames | tr '\\n' ' ' | head -c 6000")
+    sh("qdbus6 org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.allComponents | tr '\\n' ' '")
+    sh("grep -n -A2 -i 'spectacle\\|krunner\\|systemmonitor\\|dolphin\\|konsole' ~/.config/kglobalshortcutsrc | head -60")
+    sh("ls /usr/share/kglobalaccel/ | tr '\\n' ' '")
+    sh("grep -rl 'X-KDE-Shortcuts' /usr/share/applications | head; grep -h 'X-KDE-Shortcuts' /usr/share/applications/*.desktop")
+    sh("cat ~/.config/kcminputrc ~/.config/touchpadxlibinputrc 2>/dev/null | head -30")
+    sh("id; ls -la /var/lib/AccountsService/icons/ 2>&1; ls -la ~/.face* 2>&1")
+    finish()
+    sys.exit(0)
+
 # ---------------------------------------------------------------- desktop
 say("==> Desktop")
 shot("01-desktop-dark", "The desktop (dark): glass top bar and floating dock")
@@ -212,12 +253,17 @@ sh("echo '---- dock launcher config ----'; grep -n -A14 'plugin=org.kde.plasma.k
 
 key("alt-f1")
 time.sleep(2.5)
-shot("02-start-menu", "Start menu (top-left FendarOS logo, Alt+F1)")
+shot("02-start-menu", "Start menu: search, pinned apps, recent files, your picture, power (Win key or Alt+F1)")
+for k in ["t", "e", "r", "m"]:
+    key(k)
+time.sleep(2.5)
+shot("02b-start-search", "Start menu: type to search apps, files and settings")
+key("esc")
 key("esc")
 time.sleep(1)
 key("meta_l-a")
 time.sleep(3)
-shot("03-app-dashboard", "App launcher from the dock (fullscreen, Meta+A)")
+shot("03-app-grid", "All apps, full screen (dock button, Win+A, or pinch with four fingers)")
 key("esc")
 time.sleep(1.5)
 
@@ -241,6 +287,8 @@ sh(closeall, 15, 1.5)
 bg("firefox-esr about:home", 16)
 shot("08-browser", "Firefox")
 sh(closeall, 15, 2)
+sh("printf '%s\\n' 'polkit.addRule(function(a, s) { if (s.user == \"user\" && (a.id.indexOf(\"org.freedesktop.packagekit.\") == 0 || a.id.indexOf(\"org.freedesktop.Flatpak.\") == 0 || a.id.indexOf(\"org.freedesktop.fwupd\") == 0)) return polkit.Result.YES; });' "
+   "| sudo tee /etc/polkit-1/rules.d/49-ui-tour.rules >/dev/null")
 bg("plasma-discover", 30)
 shot("09-app-store", "Discover: apps, Flatpaks and updates")
 sh(closeall, 15, 1.5)
@@ -250,14 +298,27 @@ sh(closeall, 15, 1.5)
 
 # ---------------------------------------------------------------- FendarOS tools
 say("==> FendarOS Welcome")
-bg("fendaros-welcome", 4)
-shot("11-welcome", "FendarOS Welcome")
-for _ in range(5):
-    key("down")
-key("ret")
-time.sleep(2.5)
-shot("12-welcome-about", "FendarOS Welcome: what's in FendarOS")
-key("ret")
+bg("fendaros-welcome", 7)
+shot("11-welcome", "Welcome: set up your picture, look, face unlock and Windows apps")
+sh(closeall, 15, 1.5)
+bg("fendaros-welcome --page picture", 7)
+shot("12-welcome-picture", "Welcome: your picture (photo or a built-in one)")
+sh(closeall, 15, 1.5)
+bg("fendaros-welcome --page keys", 7)
+shot("12b-welcome-shortcuts", "Welcome: Windows-style shortcuts and MacBook-style touchpad gestures")
+sh(closeall, 15, 1.5)
+bg("systemsettings kcm_users", 8)
+shot("12c-settings-users", "Settings: your account and picture")
+sh(closeall, 15, 1.5)
+
+say("==> Windows-style shortcuts")
+key("meta_l-e")
+time.sleep(6)
+shot("12d-win-e", "Win+E opens Files")
+sh(closeall, 15, 1.5)
+key("meta_l-i")
+time.sleep(7)
+shot("12e-win-i", "Win+I opens Settings")
 sh(closeall, 15, 1.5)
 
 # ---------------------------------------------------------------- window management
@@ -265,9 +326,9 @@ say("==> Window management")
 bg("dolphin --new-window ~", 4)
 bg("konsole --separate", 3)
 bg("kwrite", 4)
-key("meta_l-w")
+key("meta_l-tab")
 time.sleep(3)
-shot("13-overview", "Overview of open windows (Meta+W)")
+shot("13-overview", "All windows (Win+Tab, or three fingers up)")
 key("esc")
 time.sleep(1.5)
 monitor("sendkey alt-tab 4000")
@@ -310,12 +371,13 @@ sh("dbus-send --session --type=method_call --dest=org.freedesktop.ScreenSaver /S
 shot("25-lock-screen", "Lock screen")
 key("ctrl")
 time.sleep(2.5)
-shot("26-lock-screen-password", "Lock screen: password (press Enter, or look at the camera)")
+shot("26-lock-screen-password", "Lock screen: your picture and the password field (or look at the camera, with face unlock on)")
 for k in ["l", "i", "v", "e", "ret"]:    # the live session's password
     key(k)
 time.sleep(5)
-bg("dbus-send --session --type=method_call --dest=org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptLogout", 4)
-shot("27-logout", "Log out / restart / shut down")
+key("ctrl-alt-delete")
+time.sleep(4)
+shot("27-logout", "Log out / restart / shut down (Ctrl+Alt+Del)")
 key("esc")
 time.sleep(1)
 # Show the login screen: switch off the live session's automatic login, restart SDDM.
@@ -325,9 +387,4 @@ time.sleep(3)
 shot("28-login-screen", "Login screen")
 
 # ---------------------------------------------------------------- done
-qemu.kill()
-with open(os.path.join(OUT, "index.md"), "w") as f:
-    f.write("# FendarOS screenshots\n\n")
-    for name, title in shots:
-        f.write(f"- `{name}.png`: {title}\n")
-say(f"==> {len(shots)} screenshots in {OUT}")
+finish()

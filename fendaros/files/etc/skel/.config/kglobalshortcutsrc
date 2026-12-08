@@ -1,0 +1,30 @@
+[kwin]
+Overview=Meta+Tab\tMeta+W,Meta+W,Toggle Overview
+Window Maximize=Meta+Up\tMeta+PgUp,Meta+PgUp,Maximize Window
+Window Minimize=Meta+Down\tMeta+PgDown,Meta+PgDown,Minimize Window
+Window Quick Tile Top=none,Meta+Up,Quick Tile Window to the Top
+Window Quick Tile Bottom=none,Meta+Down,Quick Tile Window to the Bottom
+MinimizeAll=Meta+M,Meta+Shift+D,MinimizeAll
+
+[plasmashell]
+manage activities=none,Meta+Q,Show Activity Switcher
+next activity=none,Meta+A,Walk through activities
+previous activity=none,Meta+Shift+A,Walk through activities (Reverse)
+stop current activity=none,Meta+S,Stop Current Activity
+
+[services][org.kde.dolphin.desktop]
+_launch=Meta+E
+
+[services][systemsettings.desktop]
+_launch=Meta+I
+
+[services][org.kde.plasma-systemmonitor.desktop]
+_launch=Ctrl+Shift+Esc\tCtrl+Esc
+
+[services][org.kde.krunner.desktop]
+_launch=Meta+S\tMeta+R\tAlt+Space\tAlt+F2\tSearch
+
+[services][org.kde.spectacle.desktop]
+RectangularRegionScreenShot=Meta+Shift+S\tMeta+Shift+Print
+FullScreenScreenShot=Meta+Print\tShift+Print
+_launch=Print

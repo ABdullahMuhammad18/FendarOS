@@ -30,6 +30,10 @@ still the original projects, credited in each app's About window:
 | Resource Monitor | btop |
 | FendarOS installer | Calamares |
 
+The same names appear in window titles ("Home — Files") for English sessions,
+through a small FendarOS translation catalog (`/usr/share/locale/en@fendaros`) that
+renames only the apps; other languages keep their own translations.
+
 The system calls itself FendarOS; underneath it is Debian 13, and `ID=debian` is
 kept so software made for Debian keeps working. Debian's own system description
 stays in `/usr/lib/os-release.debian`.
@@ -46,6 +50,9 @@ FendarOS installs these projects; their licenses apply to them:
 | Howdy (face unlock) | github.com/boltgolt/howdy, tag `v3.0.2` | MIT |
 | dlib (face recognition engine, built by Howdy's installer) | github.com/davisking/dlib | Boost Software License |
 | linux-enable-ir-emitter | github.com/EmixamPP/linux-enable-ir-emitter, release 7.0.0 | MIT |
+| FendarOS lock screen (`LockScreenUi.qml`) | based on Plasma's lock screen (plasma-desktop); Plasma's original is kept as `LockScreenUi.qml.debian` | GPL-2.0-or-later |
+| FendarOS login screen (SDDM theme `fendaros`) | based on Plasma's Breeze login theme | LGPL-2.0-or-later |
+| FendarOS Start (`org.fendaros.launcher`) | uses Plasma's launcher models, like Kickoff and the Application Dashboard | GPL-2.0-or-later |
 | Papirus icons | Debian package `papirus-icon-theme` | GPL-3.0 |
 | Inter font (also built into the GRUB menu fonts) | Debian package `fonts-inter` | SIL Open Font License 1.1 |
 | Wine, Bottles | Debian package / Flathub | LGPL-2.1+ / GPL-3.0 |

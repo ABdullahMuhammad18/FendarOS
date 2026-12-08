@@ -1,0 +1,46 @@
+name: UI preview
+
+# Quick pictures of FendarOS's own screens (lock, login, desktop, apps) from a
+# Debian 13 container, without building the ISO. Push to the "dev" branch to run.
+# Results: the public "preview" pre-release.
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FendarOS in Debian 13 and render the screens
+        run: |
+          mkdir -p preview
+          docker run --privileged --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -euo pipefail -c '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends ca-certificates sudo >/dev/null
+            bash fendaros/setup.sh --no-face --no-windows --no-vm > preview/setup.log 2>&1 || { tail -80 preview/setup.log; exit 1; }
+            tail -25 preview/setup.log
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              xvfb xdotool imagemagick x11-utils dbus-x11 kwin-x11 libgl1-mesa-dri xauth >/dev/null
+            bash tests/preview.sh preview
+          '
+      - name: Publish (public "preview" pre-release)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo chown -R "$(id -u)" preview
+          find preview -type f -size 0 -delete
+          ls -la preview
+          gh release delete preview --yes --cleanup-tag 2>/dev/null || true
+          gh release create preview preview/* --prerelease --target "$GITHUB_SHA" \
+            --title "UI preview ($(git rev-parse --short HEAD))" --notes "FendarOS screens rendered from a Debian 13 container (development preview)."

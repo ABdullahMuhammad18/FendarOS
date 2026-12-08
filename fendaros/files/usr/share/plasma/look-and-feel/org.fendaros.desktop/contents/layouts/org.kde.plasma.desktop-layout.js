@@ -45,7 +45,8 @@ var top = new Panel;
 top.location = "top";
 top.height = Math.max(26, 2 * Math.floor(gridUnit * 1.4 / 2));
 
-var menu = safeAdd(top, "org.kde.plasma.kickoff");
+// FendarOS Start (start menu); Plasma's Kickoff if it is missing.
+var menu = safeAdd(top, "org.fendaros.launcher") || safeAdd(top, "org.kde.plasma.kickoff");
 setConfig(menu, ["General"], "icon", logo);
 setConfig(menu, ["Shortcuts"], "global", "Alt+F1");
 safeAdd(top, "org.kde.plasma.appmenu");
@@ -64,10 +65,17 @@ dock.alignment = "center";
 dock.hiding = "dodgewindows";
 try { dock.floating = true; } catch (e) { }
 
-var start = safeAdd(dock, "org.kde.plasma.kickerdash");
-// The Application Dashboard (kicker family) takes a custom button image, not "icon".
-setConfig(start, ["General"], "useCustomButtonImage", true);
-setConfig(start, ["General"], "customButtonImage", logo);
+// Full-screen grid of all apps (FendarOS Start in "launchpad" mode); Plasma's
+// Application Dashboard if FendarOS Start is missing.
+var start = safeAdd(dock, "org.fendaros.launcher");
+if (start) {
+    setConfig(start, ["General"], "launchpad", true);
+} else {
+    start = safeAdd(dock, "org.kde.plasma.kickerdash");
+    // The Application Dashboard takes a custom button image, not "icon".
+    setConfig(start, ["General"], "useCustomButtonImage", true);
+    setConfig(start, ["General"], "customButtonImage", logo);
+}
 setConfig(start, ["General"], "icon", logo);
 setConfig(start, ["Shortcuts"], "global", "Meta+A");
 

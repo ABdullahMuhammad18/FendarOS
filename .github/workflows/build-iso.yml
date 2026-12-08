@@ -74,6 +74,21 @@ jobs:
             grep -q "^NAME=\"FendarOS\"" /usr/lib/os-release && grep -qx "ID=debian" /usr/lib/os-release
             dpkg-divert --list /usr/lib/os-release | grep -q os-release.debian
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall base-files >/dev/null && grep -q "^NAME=\"FendarOS\"" /usr/lib/os-release   # survives updates
+            # FendarOS lock screen (Plasma original kept aside) and login screen
+            dpkg-divert --list | grep -q "LockScreenUi.qml.debian"
+            grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
+            test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/BigClock.qml
+            test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
+            grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml   # survives updates
+            # simple names in window titles, start menu, shortcuts, gestures
+            test -s /usr/share/locale/en@fendaros/LC_MESSAGES/dolphin.mo && test -s /usr/share/locale/en@fendaros/LC_MESSAGES/systemsettings.mo
+            test -f /usr/share/plasma/plasmoids/org.fendaros.launcher/metadata.json
+            grep -q "Meta+E" /etc/skel/.config/kglobalshortcutsrc
+            test -f /usr/share/kwin/scripts/fendarosgestures/contents/ui/main.qml
+            test -f /etc/pam.d/kde-fingerprint && test -L /etc/systemd/system/graphical.target.wants/fendaros-auth-hints.service
+            python3 -c "import PyQt6.QtQuick" && test -f /usr/share/fendaros/welcome/main.qml
+            grep -q "BackgroundNormal=139,92,246" /usr/share/color-schemes/MacTahoeDark.colors   # FendarOS violet
             echo "setup OK"
           '
 
@@ -118,6 +133,11 @@ jobs:
           done
           grep -q 'squashfs-root/usr/lib/fendaros/debs/howdy_.*\.deb' fs-files.txt || { echo "::error::Howdy package missing"; exit 1; }
           grep -q 'squashfs-root/usr/local/share/applications/org.kde.dolphin.desktop' fs-files.txt || { echo "::error::simple app names missing"; exit 1; }
+          for f in usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml.debian usr/share/sddm/themes/fendaros/Main.qml \
+                   usr/share/plasma/plasmoids/org.fendaros.launcher/metadata.json usr/share/locale/en@fendaros/LC_MESSAGES/dolphin.mo \
+                   etc/skel/.config/kglobalshortcutsrc usr/share/fendaros/welcome/main.qml; do
+            grep -q "squashfs-root/$f" fs-files.txt || { echo "::error::live system is missing /$f"; exit 1; }
+          done
           sed 's|^squashfs-root||' fs-files.txt > fs-paths.txt
           tests/check-widgets.sh --list fs-paths.txt || { echo "::error::a top bar or dock widget is not installed"; exit 1; }
           for p in grub-pc_ grub-efi-amd64_ grub-efi-amd64-signed_ shim-signed_ cryptsetup-initramfs_; do

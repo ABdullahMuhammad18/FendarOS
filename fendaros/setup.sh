@@ -230,7 +230,13 @@ install_mactahoe() {
     local d="$WORK/MacTahoe-kde"
     git init -q "$d"
     git -C "$d" remote add origin "$MACTAHOE_REPO"
-    git -C "$d" fetch -q --depth 1 origin "$MACTAHOE_COMMIT"
+    local try
+    for try in 1 2 3 4; do
+        git -C "$d" fetch -q --depth 1 origin "$MACTAHOE_COMMIT" && break
+        [[ $try -lt 4 ]] || die "Could not download the glass theme from GitHub (check the internet connection)"
+        warn "Download from GitHub failed, trying again in $((try * 15)) seconds"
+        sleep $((try * 15))
+    done
     git -C "$d" checkout -q FETCH_HEAD
     [[ "$(git -C "$d" rev-parse HEAD)" == "$MACTAHOE_COMMIT" ]] || die "MacTahoe-kde commit mismatch"
     # Installs Plasma style, colors, Kvantum and Aurorae themes into /usr/share (needs root).
@@ -242,13 +248,20 @@ install_mactahoe() {
         sed -i 's/^defaultWallpaperTheme=.*/defaultWallpaperTheme=FendarOS/; s/^defaultFileSuffix=.*/defaultFileSuffix=.jpg/' "$rc"
     done
     [[ -d /usr/share/aurorae/themes/MacTahoe-Dark ]] || die "Theme install did not create the window decorations"
+    # FendarOS violet instead of the theme's blue for selections, focus and highlights.
+    local f
+    for f in /usr/share/color-schemes/MacTahoeDark.colors /usr/share/color-schemes/MacTahoeLight.colors; do
+        [[ -f "$f" ]] && sed -i -e 's/49,91,239/139,92,246/g' -e 's/79,127,239/167,139,250/g' -e 's/130,156,239/196,181,253/g' "$f"
+    done
+    find /usr/share/Kvantum -maxdepth 2 -path '*MacTahoe*' \( -name '*.svg' -o -name '*.kvconfig' \) -print0 2>/dev/null \
+        | xargs -0 -r sed -i -e 's/#315[bB][eE][fF]/#8b5cf6/g' -e 's/#[aA]0[bB]4[fF]8/#a78bfa/g' -e 's/#3484[eE]2/#8b5cf6/g'
     ok "Glass theme installed"
 }
 
 install_files() {
     step "Installing FendarOS files (look and feel, boot screen, login screen, tools)"
     cp -a --no-preserve=ownership "$FILES_DIR/." /
-    chmod 0755 /usr/local/bin/fendaros-* /usr/local/sbin/fendaros-*
+    chmod 0755 /usr/local/bin/fendaros-* /usr/local/sbin/fendaros-* /usr/local/lib/fendaros/welcome-basic
     # Light or dark default
     if [[ $VARIANT == light ]]; then
         sed -i -e 's/^ColorScheme=MacTahoeDark/ColorScheme=MacTahoeLight/' \
@@ -270,6 +283,13 @@ install_files() {
     if [[ -f /etc/default/grub ]]; then sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR=Debian/' /etc/default/grub; fi
     /usr/local/sbin/fendaros-os-release
     /usr/local/sbin/fendaros-app-names
+    # FendarOS lock screen and login screen
+    /usr/local/sbin/fendaros-greeters
+    # Fingerprint unlock on the lock screen only where pam_fprintd exists
+    if ! ls /usr/lib/*/security/pam_fprintd.so /lib/*/security/pam_fprintd.so >/dev/null 2>&1; then
+        sed -i 's/^auth     required   pam_fprintd.so/auth     required   pam_deny.so/' /etc/pam.d/kde-fingerprint
+    fi
+    systemctl enable fendaros-auth-hints.service >/dev/null 2>&1 || true
     update-desktop-database -q /usr/share/applications 2>/dev/null || true
     gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true
     ok "Files installed"

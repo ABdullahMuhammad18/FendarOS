@@ -6,7 +6,7 @@
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 LAYOUT=fendaros/files/usr/share/plasma/look-and-feel/org.fendaros.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
-mapfile -t ids < <(grep -oE '"org\.kde\.plasma\.[a-z.]+"' "$LAYOUT" | tr -d '"' | grep -v '^org.kde.plasma.desktop$\|^org.kde.plasma.image$' | sort -u)
+mapfile -t ids < <(grep -oE '"org\.(kde\.plasma|fendaros)\.[a-z.]+"' "$LAYOUT" | tr -d '"' | grep -v '^org.kde.plasma.desktop$\|^org.kde.plasma.image$' | sort -u)
 mode=root; root="${1:-/}"; list=""
 if [[ "${1:-}" == --list ]]; then mode=list; list="${2:?file listing needed}"; fi
 missing=0

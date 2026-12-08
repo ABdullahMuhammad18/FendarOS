@@ -1,0 +1,5 @@
+#%PAM-1.0
+# FendarOS: no smart card login by default (see /etc/pam.d/kde-fingerprint for why
+# this file exists). Replace pam_deny with your smart card module to use one.
+auth     required   pam_deny.so
+account  include    common-account

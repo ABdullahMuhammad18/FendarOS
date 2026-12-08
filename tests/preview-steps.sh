@@ -1,0 +1,112 @@
+#!/bin/bash
+# The steps of tests/preview.sh, run as the test user inside a D-Bus session.
+set -u
+OUT="$1"
+GREET=/usr/lib/x86_64-linux-gnu/libexec/kscreenlocker_greet
+
+shot() { import -window root "$OUT/$1.png" && echo "  picture $1"; }
+title() { echo "$1: $(xdotool getactivewindow getwindowname 2>/dev/null)" | tee -a "$OUT/titles.txt"; }
+step() { echo; echo "==> $*"; }
+
+echo "LANGUAGE=$LANGUAGE" | tee "$OUT/env.txt"
+fendaros-apply-theme --once > "$OUT/apply-theme.log" 2>&1 || true
+
+kwin_x11 --replace > "$OUT/kwin.log" 2>&1 &
+sleep 6
+# What the Plasma session normally starts: global shortcuts and activities (Start's pinned apps).
+for d in kglobalacceld kactivitymanagerd; do
+    bin="$(find /usr/lib/x86_64-linux-gnu/libexec /usr/libexec /usr/bin -name "$d" -type f 2>/dev/null | head -1)"
+    if [[ -n "$bin" ]]; then "$bin" > "$OUT/$d.log" 2>&1 & fi
+done
+sleep 2
+
+step "Lock screen"
+QT_LOGGING_RULES="qml.debug=true;js.debug=true" "$GREET" --testing > "$OUT/lock.log" 2>&1 &
+p=$!
+sleep 8
+shot 01-lock-clock
+xdotool mousemove 900 500; sleep 0.3; xdotool mousemove 960 540
+sleep 0.4
+shot 02a-lock-password-0.4s
+sleep 2.1
+shot 02-lock-password
+xdotool type --delay 60 "not-the-password"; xdotool key Return
+sleep 1.2
+shot 03-lock-wrong-password
+kill $p 2>/dev/null; sleep 1
+
+step "Lock screen with face unlock on"
+sudo install -D -m 644 /usr/share/fendaros/auth-marker.png /etc/fendaros/auth/face.png
+"$GREET" --testing > "$OUT/lock-face.log" 2>&1 &
+p=$!
+sleep 7
+xdotool mousemove 960 540; sleep 0.3; xdotool mousemove 900 560
+sleep 2.5
+shot 04-lock-face-unlock
+kill $p 2>/dev/null; sleep 1
+sudo rm -f /etc/fendaros/auth/face.png
+
+step "Login screen"
+sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/fendaros > "$OUT/login.log" 2>&1 &
+p=$!
+sleep 8
+shot 05-login
+xdotool mousemove 960 540
+xdotool type --delay 60 "abc"
+sleep 1
+shot 06-login-typing
+kill $p 2>/dev/null; sleep 1
+
+step "Desktop"
+plasmashell > "$OUT/plasmashell.log" 2>&1 &
+sleep 30
+shot 10-desktop
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu > /dev/null 2>&1
+sleep 3
+shot 11-start-menu
+xdotool key Escape; sleep 1
+xdotool key super+a; sleep 3
+shot 12-app-grid
+xdotool key Escape; sleep 1
+xdotool key alt+F1; sleep 3
+shot 13-start-menu-alt-f1
+xdotool type --delay 80 "term"; sleep 3
+shot 14-start-menu-search
+xdotool key Escape; sleep 0.5; xdotool key Escape; sleep 1
+xdotool key super+e; sleep 7
+title "Win+E"
+shot 15-win-e
+pkill -f dolphin; sleep 1
+
+step "Apps and their window titles"
+: > "$OUT/titles.txt"
+for app in "dolphin --new-window $HOME" konsole systemsettings kinfocenter kwrite "plasma-discover"; do
+    name="${app%% *}"
+    $app > "$OUT/app-$name.log" 2>&1 &
+    p=$!
+    sleep 9
+    title "$name"
+    shot "20-$name"
+    kill $p 2>/dev/null; sleep 1
+done
+
+step "Settings: profile picture"
+systemsettings kcm_users > "$OUT/app-users.log" 2>&1 &
+p=$!
+sleep 8
+shot 30-settings-users
+kill $p 2>/dev/null
+
+if command -v fendaros-welcome >/dev/null; then
+    step "Welcome"
+    fendaros-welcome > "$OUT/app-welcome.log" 2>&1 &
+    p=$!
+    sleep 8
+    shot 40-welcome
+    kill $p 2>/dev/null
+fi
+
+step "Shortcut configuration"
+{ echo "== kglobalshortcutsrc"; cat "$HOME/.config/kglobalshortcutsrc" 2>/dev/null; } > "$OUT/shortcuts.txt"
+ls /usr/share/locale/en@fendaros/LC_MESSAGES/ > "$OUT/title-catalogs.txt" 2>&1
+echo "done"

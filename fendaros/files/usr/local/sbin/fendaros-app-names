@@ -1,43 +1,49 @@
 #!/usr/bin/env bash
 # Give the built-in apps simple names in menus, the dock and search
-# (Dolphin -> Files, Konsole -> Terminal, ...).
+# (Dolphin -> Files, Konsole -> Terminal, ...), and in their window titles.
 #
 # It writes a copy of each app's launcher into /usr/local/share/applications,
 # which the desktop reads before /usr/share/applications. The original name
 # stays searchable. Runs after every package installation or update (APT hook),
 # so a renamed launcher always matches the installed app, and disappears with it.
+#
+# Window titles ("Home — Dolphin") come from the app itself, in its translation
+# catalog. fendaros-title-names writes a small English "translation" that only
+# changes the app's name (language en@fendaros, switched on for English
+# sessions by /etc/xdg/plasma-workspace/env/fendaros-app-names.sh).
 set -Eeuo pipefail
 
 SRC="${FENDAROS_APPS_SRC:-/usr/share/applications}"
 DST="${FENDAROS_APPS_DST:-/usr/local/share/applications}"
 MARK="X-FendarOS-Renamed-From"
 
-# launcher id | simple name
+# launcher id | simple name | the app's translation domains | other names the app uses for itself
 NAMES='
-org.kde.dolphin|Files
-org.kde.konsole|Terminal
-org.kde.discover|App Store
-org.kde.kwrite|Text Editor
-org.kde.okular|Documents
-org.kde.gwenview|Photos
-org.kde.haruna|Videos
-org.kde.ark|Archives
-org.kde.kcalc|Calculator
-org.kde.spectacle|Screenshot
-org.kde.plasma-systemmonitor|System Monitor
-org.kde.kinfocenter|System Info
-org.kde.partitionmanager|Disks
-org.kde.kwalletmanager|Passwords
-org.kde.kwalletmanager5|Passwords
-systemsettings|Settings
-firefox-esr|Web Browser
-virt-manager|Virtual Machines
-btop|Resource Monitor
+org.kde.dolphin|Files|dolphin|
+org.kde.konsole|Terminal|konsole|
+org.kde.discover|App Store|plasma-discover|
+org.kde.kwrite|Text Editor|kwrite kate|
+org.kde.okular|Documents|okular|
+org.kde.gwenview|Photos|gwenview|
+org.kde.haruna|Videos|haruna|Haruna Media Player
+org.kde.ark|Archives|ark|
+org.kde.kcalc|Calculator|kcalc|
+org.kde.spectacle|Screenshot|spectacle|
+org.kde.plasma-systemmonitor|System Monitor||
+org.kde.kinfocenter|System Info|systemsettings kinfocenter|Info Center;KInfoCenter
+org.kde.partitionmanager|Disks|partitionmanager|KDE Partition Manager;Partition Manager
+org.kde.kwalletmanager|Passwords|kwalletmanager|Wallet Manager;KWalletManager
+org.kde.kwalletmanager5|Passwords|kwalletmanager|Wallet Manager;KWalletManager
+systemsettings|Settings|systemsettings|System Settings
+firefox-esr|Web Browser||
+virt-manager|Virtual Machines|virt-manager|Virtual Machine Manager
+btop|Resource Monitor||
 '
+TITLES=""
 
 mkdir -p "$DST"
 changed=0
-while IFS='|' read -r id name; do
+while IFS='|' read -r id name domains aliases; do
     [[ -z "$id" ]] && continue
     src="$SRC/$id.desktop"
     dst="$DST/$id.desktop"
@@ -49,6 +55,7 @@ while IFS='|' read -r id name; do
     # Never overwrite a launcher the administrator wrote by hand.
     if [[ -f "$dst" ]] && ! grep -q "^$MARK=" "$dst"; then continue; fi
     orig="$(awk '/^\[/{m=($0=="[Desktop Entry]")} m && /^Name=/{print substr($0,6); exit}' "$src")"
+    for d in $domains; do TITLES+="$d|$name|$orig${aliases:+;$aliases}"$'\n'; done
     tmp="$(mktemp)"
     # In the [Desktop Entry] group only: new Name, no translated names, original
     # name added to Keywords so searching for it still works, and a marker.
@@ -69,5 +76,8 @@ done <<< "$NAMES"
 
 if [[ $changed -eq 1 && -z "${FENDAROS_APPS_SRC:-}" ]]; then
     update-desktop-database -q "$DST" 2>/dev/null || true
+fi
+if [[ -z "${FENDAROS_APPS_SRC:-}" ]] && command -v python3 >/dev/null 2>&1 && [[ -x /usr/local/sbin/fendaros-title-names ]]; then
+    printf '%s' "$TITLES" | /usr/local/sbin/fendaros-title-names || true
 fi
 exit 0

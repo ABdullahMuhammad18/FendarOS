@@ -1,0 +1,17 @@
+#!/bin/sh
+# FendarOS: tell the lock screen which unlock hardware this PC has, so it only
+# mentions a fingerprint reader when there is one. Runs at boot (and is harmless
+# to run again). The lock screen may only read pictures, so the markers are tiny
+# images in /run/fendaros/auth/.
+set -u
+dir=/run/fendaros/auth
+marker=/usr/share/fendaros/auth-marker.png
+mkdir -p "$dir"
+rm -f "$dir"/*.png
+if command -v busctl >/dev/null 2>&1 && [ -e /usr/share/dbus-1/system-services/net.reactivated.Fprint.service ]; then
+    if busctl call --system net.reactivated.Fprint /net/reactivated/Fprint/Manager \
+            net.reactivated.Fprint.Manager GetDevices 2>/dev/null | grep -q '^ao [1-9]'; then
+        cp "$marker" "$dir/fingerprint.png"
+    fi
+fi
+exit 0
