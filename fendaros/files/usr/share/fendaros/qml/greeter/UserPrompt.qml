@@ -28,6 +28,8 @@ ColumnLayout {
 
     Avatar {
         Layout.alignment: Qt.AlignHCenter
+        Layout.preferredWidth: prompt.avatarSize
+        Layout.preferredHeight: prompt.avatarSize
         size: prompt.avatarSize
         source: prompt.avatarSource
         name: prompt.displayName

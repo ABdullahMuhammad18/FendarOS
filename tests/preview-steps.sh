@@ -13,6 +13,12 @@ fendaros-apply-theme --once > "$OUT/apply-theme.log" 2>&1 || true
 
 kwin_x11 --replace > "$OUT/kwin.log" 2>&1 &
 sleep 6
+# What the Plasma session normally starts: global shortcuts and activities (Start's pinned apps).
+for d in kglobalacceld kactivitymanagerd; do
+    bin="$(find /usr/lib/x86_64-linux-gnu/libexec /usr/libexec /usr/bin -name "$d" -type f 2>/dev/null | head -1)"
+    if [[ -n "$bin" ]]; then "$bin" > "$OUT/$d.log" 2>&1 & fi
+done
+sleep 2
 
 step "Lock screen"
 "$GREET" --testing > "$OUT/lock.log" 2>&1 &

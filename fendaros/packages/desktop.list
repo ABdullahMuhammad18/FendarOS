@@ -14,6 +14,9 @@
 !python3
 # FendarOS lock and login screens, profile pictures, Welcome app
 qml6-module-qt5compat-graphicaleffects
+qml6-module-qtquick-effects
+qml6-module-org-kde-kirigamiaddons-components
+qml6-module-qtquick-dialogs
 accountsservice
 python3-pyqt6
 python3-pyqt6.qtquick

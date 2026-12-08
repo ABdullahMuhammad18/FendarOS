@@ -9,6 +9,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 chmod 777 "$OUT"
 
+# An English (US) locale, as on an installed system.
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq locales >/dev/null
+sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen >/dev/null
+
 # Two people, made after setup so they start from /etc/skel like new accounts.
 id alex >/dev/null 2>&1 || useradd -m -s /bin/bash -c "Alex Morgan" alex
 id sam >/dev/null 2>&1 || useradd -m -s /bin/bash -c "Sam Lee" sam
@@ -21,7 +25,7 @@ Xvfb :99 -screen 0 1920x1080x24 +extension GLX +render -noreset > "$OUT/xvfb.log
 sleep 3
 runuser -u alex -- env -i HOME=/home/alex USER=alex LOGNAME=alex SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/bin \
     DISPLAY=:99 LANG=en_US.UTF-8 bash -c "
-        export XDG_RUNTIME_DIR=/tmp/xdg-alex XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 QT_QPA_PLATFORM=xcb
+        export XDG_RUNTIME_DIR=/tmp/xdg-alex XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=kde
         mkdir -p -m 700 \$XDG_RUNTIME_DIR
         . /etc/xdg/plasma-workspace/env/fendaros-app-names.sh
         exec dbus-run-session -- bash '$HERE/preview-steps.sh' '$OUT'

@@ -1,7 +1,7 @@
 // FendarOS lock and login screens: the wallpaper behind everything.
-// "focus" (0..1) blurs and dims it smoothly when the password prompt is shown.
+// "amount" (0..1) blurs and dims it smoothly when the password prompt is shown.
 import QtQuick
-import Qt5Compat.GraphicalEffects
+import QtQuick.Effects
 
 Item {
     id: backdrop
@@ -13,12 +13,15 @@ Item {
         NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
     }
 
-    FastBlur {
+    MultiEffect {
         anchors.fill: parent
         source: backdrop.source
-        radius: 72 * backdrop.amount
-        cached: false
         visible: backdrop.source !== null && backdrop.amount > 0.01
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blurMax: 64
+        blur: backdrop.amount
+        saturation: 0.2 * backdrop.amount
     }
 
     // A soft shade at the top keeps the clock readable on any wallpaper.
@@ -36,6 +39,6 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "#0b0616"
-        opacity: 0.10 + 0.32 * backdrop.amount
+        opacity: 0.10 + 0.30 * backdrop.amount
     }
 }

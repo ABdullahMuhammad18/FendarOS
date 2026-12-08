@@ -10,6 +10,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
 import QtCore
 import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.components as KirigamiComponents
 
 Kirigami.ApplicationWindow {
     id: win
@@ -339,7 +340,7 @@ Kirigami.ApplicationWindow {
                             }
                             RowLayout {
                                 spacing: Kirigami.Units.gridUnit
-                                Kirigami.Avatar {
+                                KirigamiComponents.Avatar {
                                     Layout.preferredWidth: Kirigami.Units.gridUnit * 7
                                     Layout.preferredHeight: Kirigami.Units.gridUnit * 7
                                     source: win.backend.avatar
@@ -372,14 +373,13 @@ Kirigami.ApplicationWindow {
                                 spacing: Kirigami.Units.largeSpacing
                                 Repeater {
                                     model: win.backend.builtInAvatars
-                                    delegate: Kirigami.Avatar {
+                                    delegate: KirigamiComponents.AvatarButton {
                                         required property string modelData
                                         width: Kirigami.Units.gridUnit * 4
                                         height: width
                                         source: modelData
-                                        actions.main: Kirigami.Action {
-                                            onTriggered: win.backend.setAvatar(modelData)
-                                        }
+                                        text: "Use this picture"
+                                        onClicked: win.backend.setAvatar(modelData)
                                     }
                                 }
                             }

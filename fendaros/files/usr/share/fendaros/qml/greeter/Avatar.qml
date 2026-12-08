@@ -13,6 +13,8 @@ Item {
 
     width: size
     height: size
+    implicitWidth: size
+    implicitHeight: size
 
     readonly property bool hasPicture: picture.status === Image.Ready
     readonly property string initial: {
