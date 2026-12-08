@@ -22,7 +22,7 @@ NAMES='
 org.kde.dolphin|Files|dolphin|
 org.kde.konsole|Terminal|konsole|
 org.kde.discover|App Store|plasma-discover|
-org.kde.kwrite|Text Editor|kwrite|
+org.kde.kwrite|Text Editor|kwrite kate|
 org.kde.okular|Documents|okular|
 org.kde.gwenview|Photos|gwenview|
 org.kde.haruna|Videos|haruna|Haruna Media Player

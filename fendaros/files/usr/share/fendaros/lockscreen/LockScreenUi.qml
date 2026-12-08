@@ -200,6 +200,7 @@ Item {
             anchors.fill: parent
             source: wallpaper
             amount: lockScreenRoot.uiVisible ? 1 : 0
+            onAmountChanged: if (amount === 0 || amount === 1) console.debug("FendarOS lock screen: backdrop", amount, "ui", lockScreenRoot.uiVisible)
         }
 
         BigClock {

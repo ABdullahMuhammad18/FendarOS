@@ -21,12 +21,14 @@ done
 sleep 2
 
 step "Lock screen"
-"$GREET" --testing > "$OUT/lock.log" 2>&1 &
+QT_LOGGING_RULES="qml.debug=true;js.debug=true" "$GREET" --testing > "$OUT/lock.log" 2>&1 &
 p=$!
 sleep 8
 shot 01-lock-clock
 xdotool mousemove 900 500; sleep 0.3; xdotool mousemove 960 540
-sleep 2.5
+sleep 0.4
+shot 02a-lock-password-0.4s
+sleep 2.1
 shot 02-lock-password
 xdotool type --delay 60 "not-the-password"; xdotool key Return
 sleep 1.2
