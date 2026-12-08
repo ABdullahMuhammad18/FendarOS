@@ -21,3 +21,8 @@ SingleClick=false
 
 [WM]
 activeFont=Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
+
+[Sounds]
+# Calm FendarOS sounds (startup chime, glass notification tap, charging chime)
+Theme=fendaros
+

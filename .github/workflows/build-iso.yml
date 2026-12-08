@@ -89,6 +89,12 @@ jobs:
             test -f /usr/share/kwin/scripts/fendarosgestures/contents/ui/main.qml
             for w in controlcenter battery search; do test -f /usr/share/plasma/plasmoids/org.fendaros.$w/metadata.json; done   # Tahoe top bar
             test -f /usr/share/kwin/scripts/fendarososd/contents/code/main.js && grep -q "^fendarososdEnabled=true" /etc/xdg/kwinrc
+            test -f /usr/share/sounds/fendaros/stereo/desktop-login.oga && grep -q "^Theme=fendaros" /etc/xdg/kdeglobals   # FendarOS sounds
+            grep -q "^FreeFloating=true" /etc/xdg/krunnerrc   # Spotlight-style search
+            test -L /etc/systemd/system/multi-user.target.wants/fendaros-firewall.service && test -f /etc/ufw/applications.d/fendaros
+            test -L /etc/systemd/system/multi-user.target.wants/fendaros-power.service && test -f /usr/share/polkit-1/actions/org.fendaros.battery-care.policy
+            test -f /usr/share/icons/hicolor/scalable/apps/fendaros-settings.svg && grep -q "^Icon=fendaros-settings" /usr/local/share/applications/systemsettings.desktop
+            for p in keepassxc-full metadata-cleaner torbrowser-launcher uxplay maliit-keyboard timeshift; do dpkg -s $p >/dev/null 2>&1 && echo "  app installed: $p" || echo "  app NOT available: $p"; done
             test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/fendaros-tahoe-topbar.js
             for m in org/kde/plasma/private/volume org/kde/plasma/private/brightnesscontrolplugin org/kde/plasma/private/battery org/kde/plasma/private/batterymonitor org/kde/plasma/private/mpris org/kde/plasma/networkmanagement org/kde/bluezqt org/kde/notificationmanager org/kde/plasma/plasma5support; do test -d /usr/lib/x86_64-linux-gnu/qt6/qml/$m || { echo "missing QML module $m"; exit 1; }; done
             test -f /etc/pam.d/kde-fingerprint && test -L /etc/systemd/system/graphical.target.wants/fendaros-auth-hints.service
@@ -96,10 +102,57 @@ jobs:
             grep -q "BackgroundNormal=139,92,246" /usr/share/color-schemes/MacTahoeDark.colors   # FendarOS violet
             echo "setup OK"
             bash tests/windows-apps-test.sh tester   # really runs 64-bit, 32-bit and windowed Windows programs
+            # updates: the fendaros package re-applies FendarOS after an update
+            bash packaging/build-deb.sh 1 "" /tmp/deb >/dev/null
+            FENDAROS_FORCE_UPDATE=1 dpkg -i /tmp/deb/fendaros_*.deb
+            grep -q "^BUILD=\"1\"" /etc/fendaros-release && dpkg -s fendaros | grep -q "^Status: install ok installed"
+            echo "update path OK"
           '
+
+  package:
+    name: FendarOS package (and the update signing key)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      channel: ${{ steps.key.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Signing key (made once, kept encrypted on the "apt" branch)
+        id: key
+        env:
+          FENDAROS_KEY_PASSPHRASE: ${{ secrets.FENDAROS_KEY_PASSPHRASE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p deb
+          if [ -z "$FENDAROS_KEY_PASSPHRASE" ]; then
+            echo "::warning::The FENDAROS_KEY_PASSPHRASE secret is missing: this build has no update source."
+            echo "channel=off" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git clone -q --depth 1 --branch apt "https://github.com/$GITHUB_REPOSITORY.git" site 2>/dev/null || mkdir -p site
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          state="$(packaging/signing-key.sh site deb/fendaros-archive-keyring.gpg)"
+          echo "Signing key: $state, fingerprint $(cat site/key/fingerprint)"
+          if [ "$state" = new ]; then
+            packaging/publish-site.sh site "FendarOS update signing key"
+          fi
+          rm -rf "$GNUPGHOME"
+          echo "channel=on" >> "$GITHUB_OUTPUT"
+      - name: Build the fendaros package
+        run: |
+          keyring=""
+          if [ "${{ steps.key.outputs.channel }}" = on ]; then keyring=deb/fendaros-archive-keyring.gpg; fi
+          packaging/build-deb.sh "${{ github.run_number }}" "$keyring" deb
+          dpkg-deb -I deb/fendaros_*.deb | sed -n '1,12p'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fendaros-deb
+          path: deb/fendaros_*.deb
+          retention-days: 30
 
   iso:
     name: Build ISO
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     steps:
@@ -109,6 +162,10 @@ jobs:
           sudo docker image prune -af >/dev/null || true
           df -h /
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fendaros-deb
+          path: output/deb
       - name: Build inside a Debian 13 container
         run: |
           docker run --privileged --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -euxo pipefail -c '
@@ -135,6 +192,7 @@ jobs:
                    etc/calamares/branding/fendaros/branding.desc boot/grub/themes/fendaros/theme.txt usr/bin/wine usr/bin/virt-manager; do
             grep -q "squashfs-root/$f" fs-files.txt || { echo "::error::live system is missing /$f"; exit 1; }
           done
+          grep -q 'squashfs-root/var/lib/dpkg/info/fendaros.list' fs-files.txt || { echo "::error::the fendaros package is not installed"; exit 1; }
           grep -q 'squashfs-root/usr/lib/fendaros/debs/howdy_.*\.deb' fs-files.txt || { echo "::error::Howdy package missing"; exit 1; }
           grep -q 'squashfs-root/usr/local/share/applications/org.kde.dolphin.desktop' fs-files.txt || { echo "::error::simple app names missing"; exit 1; }
           for f in usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml.debian usr/share/sddm/themes/fendaros/Main.qml \
@@ -256,3 +314,44 @@ jobs:
           gh release create screenshots screenshots/* --prerelease --target "$GITHUB_SHA" \
             --title "FendarOS screenshots ($TAG)" \
             --notes "Every part of the FendarOS UI, captured automatically from $TAG running in a virtual machine. See index.md for what each picture shows."
+
+  updates:
+    name: Publish the FendarOS update (signed)
+    needs: [package, tour]
+    if: github.event_name != 'pull_request' && needs.package.outputs.channel == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fendaros-deb
+          path: deb
+      - name: Sign and publish the update source (the "apt" branch)
+        env:
+          FENDAROS_KEY_PASSPHRASE: ${{ secrets.FENDAROS_KEY_PASSPHRASE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -qq apt-utils >/dev/null 2>&1 || true
+          git clone -q --depth 1 --branch apt "https://github.com/$GITHUB_REPOSITORY.git" site
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          packaging/signing-key.sh site "$RUNNER_TEMP/keyring.gpg"
+          packaging/make-repo.sh site deb/fendaros_*.deb
+          rm -rf "$GNUPGHOME"
+          packaging/publish-site.sh site "FendarOS $(tr -d '[:space:]' < VERSION) build ${{ github.run_number }}"
+      - name: Check that a FendarOS system sees the update
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -euo pipefail -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl gpg >/dev/null
+            base=https://raw.githubusercontent.com/${{ github.repository }}/apt
+            curl -fsSL "$base/key/fendaros-archive-keyring.asc" | gpg --dearmor -o /usr/share/keyrings/fendaros-archive-keyring.gpg
+            cp packaging/fendaros.sources /etc/apt/sources.list.d/
+            want="$(tr -d "[:space:]" < VERSION).${{ github.run_number }}"
+            for i in $(seq 1 20); do
+              apt-get update -qq 2>&1 | tail -3
+              got="$(apt-cache policy fendaros | sed -n "s/^ *Candidate: //p")"
+              echo "offered: ${got:-nothing}"
+              [ "$got" = "$want" ] && { echo "update source OK: fendaros $got, signature checked"; exit 0; }
+              sleep 30
+            done
+            echo "::error::the update source does not offer fendaros $want"; exit 1'

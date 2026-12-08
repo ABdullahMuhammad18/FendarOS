@@ -6,6 +6,8 @@
 #
 # Options:
 #   --chroot        no running system: write config instead of starting services (ISO build)
+#   --update        re-apply FendarOS's files and settings only, no downloads
+#                   (run by the "fendaros" package after an update)
 #   --strict        stop on any failure, including optional parts (used by the ISO build)
 #   --no-face       skip face unlock (Howdy)
 #   --no-windows    skip Wine (Windows apps)
@@ -35,6 +37,7 @@ IREMITTER_URL="https://github.com/EmixamPP/linux-enable-ir-emitter/releases/down
 IREMITTER_SHA256="b5ea03b8a058b4d028d7c54dbd307b4bac2159a32cd2999da06cadc692907375"
 
 CHROOT=0
+UPDATE=0
 STRICT=0
 WANT_FACE=1
 WANT_WINDOWS=1
@@ -48,6 +51,7 @@ usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 while (($#)); do
     case "$1" in
         --chroot) CHROOT=1 ;;
+        --update) UPDATE=1 ;;
         --strict) STRICT=1 ;;
         --no-face) WANT_FACE=0 ;;
         --no-windows) WANT_WINDOWS=0 ;;
@@ -219,6 +223,7 @@ install_packages() {
         install_list live
     fi
     install_list security
+    install_list apps
     # plasma-welcome would greet people with KDE's tour; FendarOS has its own welcome.
     if dpkg -s plasma-welcome >/dev/null 2>&1; then "${APT[@]}" purge plasma-welcome; fi
 }
@@ -278,7 +283,9 @@ install_files() {
         mkdir -p /usr/lib/fendaros
         cp -a --no-preserve=ownership "$HERE/." /usr/lib/fendaros/
     fi
-    printf 'NAME="FendarOS"\nVERSION="%s"\nBASE="Debian 13 (trixie)"\nVARIANT="%s"\n' "$FENDAROS_VERSION" "$VARIANT" > /etc/fendaros-release
+    local build=""
+    [[ -s "$HERE/BUILD" ]] && build="$(tr -dc '0-9' < "$HERE/BUILD")"
+    printf 'NAME="FendarOS"\nVERSION="%s"\nBUILD="%s"\nBASE="Debian 13 (trixie)"\nVARIANT="%s"\n' "$FENDAROS_VERSION" "$build" "$VARIANT" > /etc/fendaros-release
     # Keep the boot loader folder named "debian" (Secure Boot) once the system is called FendarOS.
     if [[ -f /etc/default/grub ]]; then sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR=Debian/' /etc/default/grub; fi
     /usr/local/sbin/fendaros-os-release
@@ -318,8 +325,16 @@ setup_boot() {
     mkdir -p /boot/grub/themes
     rm -rf /boot/grub/themes/fendaros
     cp -a /usr/share/fendaros/grub /boot/grub/themes/fendaros
-    # Rebuild the boot image so it contains the new animation (only if a kernel is installed).
-    if compgen -G "/boot/vmlinuz-*" >/dev/null; then update-initramfs -u -k all; fi
+    # Rebuild the boot image so it contains the new animation (only if a kernel is
+    # installed, and on updates only if the animation changed).
+    local sum
+    sum="$(find /usr/share/plymouth/themes/fendaros -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+    if compgen -G "/boot/vmlinuz-*" >/dev/null; then
+        if [[ $UPDATE -eq 0 || "$sum" != "$(cat /var/lib/fendaros/plymouth.sha256 2>/dev/null)" ]]; then
+            update-initramfs -u -k all
+        fi
+    fi
+    mkdir -p /var/lib/fendaros && echo "$sum" > /var/lib/fendaros/plymouth.sha256
     # The installed system's GRUB menu is written by the installer (ISO) or here.
     if [[ $CHROOT -eq 0 ]] && command -v update-grub >/dev/null && [[ -d /boot/grub ]]; then update-grub; fi
     ok "Boot animation: FendarOS"
@@ -375,6 +390,12 @@ APT::Periodic::AutocleanInterval "7";
 EOF
     # AppArmor is on in Debian's kernel; make sure the service loads profiles.
     systemctl enable apparmor.service >/dev/null 2>&1 || true
+    # Sharing features (Nearby Share, Screen Mirroring, Phone Link) reachable from
+    # the local network only; set up at start-up, as ufw cannot run in an image build.
+    systemctl enable fendaros-firewall.service >/dev/null 2>&1 || true
+    if [[ $CHROOT -eq 0 ]]; then /usr/local/sbin/fendaros-firewall || true; fi
+    # Battery protection and sleep-then-hibernate where the PC supports them.
+    systemctl enable fendaros-power.service >/dev/null 2>&1 || true
     # Kernel and network hardening (files/etc/sysctl.d/90-fendaros.conf).
     if [[ $CHROOT -eq 0 ]]; then sysctl --system >/dev/null 2>&1 || true; fi
     ok "Firewall on, AppArmor on, kernel hardening, automatic security updates"
@@ -464,7 +485,36 @@ setup_live() {
         sed -i -e 's/^Name=.*/Name=Install FendarOS/' -e 's/^Comment=.*/Comment=Install FendarOS on this computer/' \
                -e 's/^Icon=.*/Icon=system-installer/' /usr/share/applications/calamares-install-debian.desktop
     fi
+    # Offer a swap partition big enough to hibernate (as large as the RAM), so
+    # "sleep, then hibernate" can save the battery completely. People can still
+    # choose another option on the disk page.
+    local pc=/etc/calamares/modules/partition.conf
+    if [[ -f "$pc" ]]; then
+        if grep -q '^initialSwapChoice:' "$pc"; then
+            sed -i 's/^initialSwapChoice:.*/initialSwapChoice: suspend/' "$pc"
+        else
+            printf '\ninitialSwapChoice: suspend\n' >> "$pc"
+        fi
+        if grep -q '^userSwapChoices:' "$pc" && ! awk '/^userSwapChoices:/{f=1; next} f && /^[^ \t-]/{f=0} f && /- *suspend/{found=1} END{exit !found}' "$pc"; then
+            sed -i '/^userSwapChoices:/a\    - suspend' "$pc"
+        fi
+    fi
     ok "Installer branded"
+}
+
+# ------------------------------------------------------------------ updates
+# Installs made with this script (not from the ISO) join the signed FendarOS
+# update source here, so later fixes arrive through App Store > Updates.
+join_updates() {
+    step "Joining FendarOS updates"
+    if dpkg -s fendaros >/dev/null 2>&1; then ok "Already receiving FendarOS updates"; return 0; fi
+    bash "$HERE/../packaging/join.sh" 2>/dev/null && return 0
+    local tmp
+    tmp="$(mktemp)"
+    curl -fsSL --retry 3 https://raw.githubusercontent.com/ABdullahMuhammad18/FendarOS/apt/join.sh -o "$tmp" \
+        || { rm -f "$tmp"; warn "Could not reach the FendarOS update source; run this later: curl -fsSL https://raw.githubusercontent.com/ABdullahMuhammad18/FendarOS/apt/join.sh | sudo bash"; return 0; }
+    bash "$tmp" || warn "Joining FendarOS updates did not finish; try again later with the same command."
+    rm -f "$tmp"
 }
 
 # ------------------------------------------------------------------ user
@@ -489,12 +539,34 @@ summary() {
         printf '%s  Some parts need another try:%s\n' "$Y" "$N"
         sed 's/^/   - /' "$WORK/warnings"
     fi
-    if [[ $CHROOT -eq 0 ]]; then
+    if [[ $UPDATE -eq 1 ]]; then
+        printf '\n  %sFendarOS is up to date (build %s).%s\n' "$B" "$(cat "$HERE/BUILD" 2>/dev/null || echo "?")" "$N"
+    elif [[ $CHROOT -eq 0 ]]; then
         printf '\n  %sFendarOS %s is installed. Restart the computer to see it.%s\n' "$B" "$FENDAROS_VERSION" "$N"
     fi
 }
 
+# After an update of the "fendaros" package: files and settings only. Packages
+# come with the update itself (as its dependencies); nothing is downloaded here.
+update_main() {
+    [[ $EUID -eq 0 ]] || die "Run as root: sudo $0 --update"
+    mkdir -p "$(dirname "$LOG")"
+    exec > >(tee -a "$LOG") 2>&1
+    printf '%sFendarOS %s update%s (%s)\n' "$B" "$FENDAROS_VERSION" "$N" "$(date -Is)"
+    WORK="$(mktemp -d /tmp/fendaros.XXXXXX)"
+    VARIANT="$(sed -n 's/^VARIANT="\{0,1\}\([a-z]*\)"\{0,1\}$/\1/p' /etc/fendaros-release 2>/dev/null)"
+    [[ "$VARIANT" == light ]] || VARIANT=dark
+    install_files
+    apply_default_colors
+    setup_boot
+    setup_performance
+    setup_security
+    /usr/local/sbin/fendaros-app-names
+    summary
+}
+
 main() {
+    if [[ $UPDATE -eq 1 ]]; then update_main; return; fi
     if [[ $EUID -eq 0 ]]; then
         mkdir -p "$(dirname "$LOG")"
         exec > >(tee -a "$LOG") 2>&1
@@ -515,6 +587,7 @@ main() {
     if [[ $WANT_FACE -eq 1 ]]; then optional "Face unlock" setup_face; fi
     if [[ $CHROOT -eq 1 ]]; then setup_live; fi
     /usr/local/sbin/fendaros-app-names   # apps added since the files were installed
+    if [[ $CHROOT -eq 0 ]]; then optional "FendarOS updates" join_updates; fi
     apply_for_user
     summary
 }

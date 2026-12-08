@@ -10,3 +10,18 @@ pref("browser.gesture.swipe.left", "Browser:BackOrBackDuplicate");
 pref("browser.gesture.swipe.right", "Browser:ForwardOrForwardDuplicate");
 pref("widget.gtk.overlay-scrollbars.enabled", true);        // thin scroll bars that appear while scrolling
 pref("browser.tabs.inTitlebar", 1);
+
+// Privacy and safety: HTTPS everywhere (asks before an insecure page), strict
+// protection from trackers, and no telemetry. People can change these in Settings.
+pref("dom.security.https_only_mode", true);
+pref("browser.contentblocking.category", "strict");
+pref("privacy.globalprivacycontrol.enabled", true);
+pref("privacy.donottrackheader.enabled", true);
+pref("datareporting.healthreport.uploadEnabled", false);
+pref("datareporting.policy.dataSubmissionEnabled", false);
+pref("toolkit.telemetry.enabled", false);
+pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
+pref("browser.newtabpage.activity-stream.telemetry", false);
+pref("app.shield.optoutstudies.enabled", false);
+// Passwords: KeePassXC (offline) fills them; Firefox's own saving stays available.
+pref("extensions.autoDisableScopes", 3);          // add-ons installed with the system (KeePassXC-Browser) start switched on

@@ -1,0 +1,27 @@
+#!/bin/bash
+# Screen Mirroring: let an iPhone, iPad or Mac show its screen on this PC
+# (AirPlay, with UxPlay). On the iPhone: Control Center > Screen Mirroring >
+# this PC's name.
+#   fendaros-mirroring on | off | toggle | status
+set -u
+NAME="$(hostname)"
+running() { pgrep -u "$(id -u)" -x uxplay >/dev/null; }
+start() {
+    command -v uxplay >/dev/null || { echo "Screen Mirroring is not installed (package uxplay)." >&2; exit 1; }
+    running && return 0
+    # -p: the usual AirPlay ports (opened for the local network by FendarOS's firewall)
+    setsid uxplay -n "$NAME" -nh -p >/dev/null 2>&1 < /dev/null &
+    sleep 0.5
+    if [[ "${2:-}" == --notify ]] && command -v kdialog >/dev/null; then
+        kdialog --title "Screen Mirroring is on" --passivepopup \
+            "On your iPhone, iPad or Mac: Control Center → Screen Mirroring → $NAME" 8 >/dev/null 2>&1 &
+    fi
+}
+stop() { pkill -u "$(id -u)" -x uxplay 2>/dev/null; true; }
+case "${1:-toggle}" in
+    on) start "$@" ;;
+    off) stop ;;
+    toggle) if running; then stop; else start "$@"; fi ;;
+    status) if running; then echo on; else echo off; fi ;;
+    *) echo "usage: fendaros-mirroring on|off|toggle|status" >&2; exit 2 ;;
+esac

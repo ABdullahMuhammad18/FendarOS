@@ -1,0 +1,12 @@
+[Unit]
+Description=FendarOS: let phones on the local network reach Nearby Share, Screen Mirroring and Phone Link
+After=ufw.service
+Wants=ufw.service
+ConditionPathExists=!/var/lib/fendaros/firewall-rules-v1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fendaros-firewall
+
+[Install]
+WantedBy=multi-user.target

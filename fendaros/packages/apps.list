@@ -1,0 +1,46 @@
+# Privacy, security and connection tools that come with FendarOS.
+# (Names Debian does not have are skipped and reported; nothing depends on them.)
+
+# Privacy
+# metadata-cleaner: "Metadata Cleaner": strip hidden data (location, camera, author) from photos and documents
+metadata-cleaner
+# mat2: the engine behind it
+mat2
+# keepassxc-full: "Passwords (KeePassXC)": offline password manager, fills logins in the browser
+keepassxc-full
+# webext-keepassxc-browser: its Firefox add-on (detects and fills passwords)
+webext-keepassxc-browser
+# torbrowser-launcher: "Tor Browser": browse through the Tor network (downloads and checks Tor Browser on first start)
+torbrowser-launcher
+# onionshare: share files privately over Tor
+onionshare
+
+# VPN (Proton VPN, free, is one click away in Welcome)
+# network-manager-openvpn: OpenVPN connections in Wi-Fi settings
+network-manager-openvpn
+# wireguard-tools: WireGuard connections in Wi-Fi settings
+wireguard-tools
+
+# Share and mirror
+# uxplay: "Screen Mirroring": receive an iPhone, iPad or Mac screen (AirPlay)
+uxplay
+# avahi-daemon: finds and announces devices on the network (AirPlay, Quick Share, LocalSend)
+avahi-daemon
+# scrcpy: mirror and control an Android phone (USB or wireless debugging)
+scrcpy
+# gnome-network-displays: send this screen to a TV (Miracast / Chromecast)
+gnome-network-displays
+# kdeconnect: "Phone Link": files, clipboard and notifications with phones
+kdeconnect
+
+# Tablets and touch
+# maliit-keyboard: on-screen keyboard
+maliit-keyboard
+# iio-sensor-proxy: screen rotation in tablet mode
+iio-sensor-proxy
+
+# Safety nets
+# timeshift: system snapshots: undo a bad change
+timeshift
+# bleachbit: free up space and clear traces
+bleachbit

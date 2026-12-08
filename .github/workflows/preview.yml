@@ -59,6 +59,12 @@ jobs:
             test -f /usr/share/kwin/scripts/fendarosgestures/contents/ui/main.qml
             for w in controlcenter battery search; do test -f /usr/share/plasma/plasmoids/org.fendaros.$w/metadata.json; done   # Tahoe top bar
             test -f /usr/share/kwin/scripts/fendarososd/contents/code/main.js && grep -q "^fendarososdEnabled=true" /etc/xdg/kwinrc
+            test -f /usr/share/sounds/fendaros/stereo/desktop-login.oga && grep -q "^Theme=fendaros" /etc/xdg/kdeglobals   # FendarOS sounds
+            grep -q "^FreeFloating=true" /etc/xdg/krunnerrc   # Spotlight-style search
+            test -L /etc/systemd/system/multi-user.target.wants/fendaros-firewall.service && test -f /etc/ufw/applications.d/fendaros
+            test -L /etc/systemd/system/multi-user.target.wants/fendaros-power.service && test -f /usr/share/polkit-1/actions/org.fendaros.battery-care.policy
+            test -f /usr/share/icons/hicolor/scalable/apps/fendaros-settings.svg && grep -q "^Icon=fendaros-settings" /usr/local/share/applications/systemsettings.desktop
+            for p in keepassxc-full metadata-cleaner torbrowser-launcher uxplay maliit-keyboard timeshift; do dpkg -s $p >/dev/null 2>&1 && echo "  app installed: $p" || echo "  app NOT available: $p"; done
             test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/fendaros-tahoe-topbar.js
             for m in org/kde/plasma/private/volume org/kde/plasma/private/brightnesscontrolplugin org/kde/plasma/private/battery org/kde/plasma/private/batterymonitor org/kde/plasma/private/mpris org/kde/plasma/networkmanagement org/kde/bluezqt org/kde/notificationmanager org/kde/plasma/plasma5support; do test -d /usr/lib/x86_64-linux-gnu/qt6/qml/$m || { echo "missing QML module $m"; exit 1; }; done
             test -f /etc/pam.d/kde-fingerprint && test -L /etc/systemd/system/graphical.target.wants/fendaros-auth-hints.service

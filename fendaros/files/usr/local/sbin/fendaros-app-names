@@ -17,6 +17,12 @@ SRC="${FENDAROS_APPS_SRC:-/usr/share/applications}"
 DST="${FENDAROS_APPS_DST:-/usr/local/share/applications}"
 MARK="X-FendarOS-Renamed-From"
 
+# FendarOS's own icons for some apps: launcher id | icon
+ICONS='
+systemsettings|fendaros-settings
+org.kde.discover|fendaros-appstore
+'
+
 # launcher id | simple name (HIDE: keep it out of menus) | the app's translation domains | other names the app uses for itself
 NAMES='
 org.kde.dolphin|Files|dolphin|
@@ -32,8 +38,17 @@ org.kde.spectacle|Screenshot|spectacle|
 org.kde.plasma-systemmonitor|System Monitor||
 org.kde.kinfocenter|System Info|systemsettings kinfocenter|Info Center;KInfoCenter
 org.kde.partitionmanager|Disks|partitionmanager|KDE Partition Manager;Partition Manager
-org.kde.kwalletmanager|Passwords|kwalletmanager|Wallet Manager;KWalletManager
-org.kde.kwalletmanager5|Passwords|kwalletmanager|Wallet Manager;KWalletManager
+org.kde.kwalletmanager|Wallet|kwalletmanager|Wallet Manager;KWalletManager
+org.kde.kwalletmanager5|Wallet|kwalletmanager|Wallet Manager;KWalletManager
+org.keepassxc.KeePassXC|Passwords||KeePassXC
+fr.romainvigier.MetadataCleaner|Metadata Cleaner||
+timeshift-gtk|System Restore||Timeshift
+org.bleachbit.BleachBit|Cleaner||BleachBit
+bleachbit|Cleaner||BleachBit
+org.gnome.NetworkDisplays|Cast to TV||Network Displays;Miracast;Chromecast
+scrcpy|Android Screen||scrcpy
+scrcpy-console|HIDE||
+torbrowser-settings|HIDE||
 systemsettings|Settings|systemsettings|System Settings
 firefox-esr|Web Browser||
 virt-manager|Virtual Machines|virt-manager|Virtual Machine Manager
@@ -80,10 +95,12 @@ while IFS='|' read -r id name domains aliases; do
             { print }
             END { if (main) { print "NoDisplay=true"; print mark "=" orig } }' "$src" > "$tmp"
     else
-    awk -v name="$name" -v orig="$orig" -v mark="$MARK" '
+    icon="$(awk -F'|' -v id="$id" '$1 == id { print $2 }' <<< "$ICONS")"
+    awk -v name="$name" -v orig="$orig" -v mark="$MARK" -v icon="$icon" '
         function finish() { if (main) { if (!kw) print "Keywords=" orig ";"; print mark "=" orig } }
         /^\[/ { finish(); main = ($0 == "[Desktop Entry]"); kw = 0; print; next }
         main && /^Name=/ { print "Name=" name; next }
+        main && icon != "" && /^Icon=/ { print "Icon=" icon; next }
         main && /^Name\[/ { next }
         main && /^Keywords=/ { kw = 1; sub(/;?$/, ";"); print $0 orig ";"; next }
         { print }

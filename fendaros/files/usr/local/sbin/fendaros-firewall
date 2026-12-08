@@ -1,0 +1,17 @@
+#!/bin/bash
+# Open FendarOS's sharing features (Nearby Share, Screen Mirroring, Phone Link,
+# device discovery) to the local network only. Everything else coming in stays
+# blocked. Runs once at start-up (fendaros-firewall.service); rules you remove
+# later in Settings > Firewall are not added back.
+set -u
+MARK=/var/lib/fendaros/firewall-rules-v1
+[[ -e "$MARK" ]] && exit 0
+command -v ufw >/dev/null || exit 0
+ufw app update FendarOS-Nearby >/dev/null 2>&1 || true
+for app in FendarOS-Nearby FendarOS-AirPlay FendarOS-PhoneLink FendarOS-Discovery; do
+    for net in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+        ufw allow from "$net" to any app "$app" comment "FendarOS: $app" >/dev/null || exit 1
+    done
+done
+mkdir -p "$(dirname "$MARK")" && touch "$MARK"
+echo "FendarOS sharing features opened to the local network"

@@ -1,0 +1,18 @@
+#!/bin/bash
+# The on-screen keyboard: show or hide it (it also comes up by itself when you
+# tap a text field in tablet mode).
+#   fendaros-keyboard on | off | toggle | status
+set -u
+OBJ=(org.kde.KWin /VirtualKeyboard org.kde.kwin.VirtualKeyboard)
+get() { busctl --user get-property "${OBJ[@]}" "$1" 2>/dev/null | awk '{print $2}'; }
+set_active() {
+    busctl --user set-property "${OBJ[@]}" enabled b true 2>/dev/null || true
+    busctl --user set-property "${OBJ[@]}" active b "$1"
+}
+case "${1:-toggle}" in
+    on) set_active true ;;
+    off) set_active false ;;
+    toggle) if [[ "$(get active)" == true ]]; then set_active false; else set_active true; fi ;;
+    status) if [[ "$(get active)" == true ]]; then echo on; else echo off; fi ;;
+    *) echo "usage: fendaros-keyboard on|off|toggle|status" >&2; exit 2 ;;
+esac

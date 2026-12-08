@@ -2,6 +2,7 @@
 //
 //   [ Wi-Fi / Bluetooth / Airplane ]  [ Focus           ]
 //                                     [ Dark ] [ Shot   ]
+//   [ Mirroring ] [ Nearby Share ] [ Desktop Icons ] [ Keyboard ]
 //   [ Display ---------------------------------------- ]
 //   [ Sound ------------------------------------------ ]
 //   [ Now playing (when something plays)               ]
@@ -28,13 +29,49 @@ Item {
     Layout.preferredHeight: column.implicitHeight
     Layout.maximumHeight: column.implicitHeight
 
-    // Runs FendarOS's theme switch and the screenshot tool.
+    // Screen Mirroring, desktop icons and on-screen keyboard: their state, asked
+    // from FendarOS's small tools each time Control Center opens.
+    property bool mirroring: false
+    property bool iconsHidden: false
+    property bool keyboardOn: false
+
+    // Runs FendarOS's tools (theme switch, screenshot, mirroring...).
     P5Support.DataSource {
         id: run
         engine: "executable"
         connectedSources: []
-        onNewData: (source, data) => disconnectSource(source)
+        onNewData: (source, data) => {
+            const out = String(data["stdout"] || "").trim();
+            if (source.endsWith("fendaros-mirroring status")) {
+                cc.mirroring = out === "on";
+            } else if (source.endsWith("fendaros-desktop-icons status")) {
+                cc.iconsHidden = out === "hidden";
+            } else if (source.endsWith("fendaros-keyboard status")) {
+                cc.keyboardOn = out === "on";
+            }
+            disconnectSource(source);
+        }
         function command(cmd) { connectSource(cmd); }
+    }
+
+    function refresh() {
+        run.command("/usr/local/bin/fendaros-mirroring status");
+        run.command("/usr/local/bin/fendaros-desktop-icons status");
+        run.command("/usr/local/bin/fendaros-keyboard status");
+    }
+    Timer {
+        id: refreshSoon
+        interval: 1200
+        onTriggered: cc.refresh()
+    }
+    Component.onCompleted: refresh()
+    Connections {
+        target: root
+        function onExpandedChanged() {
+            if (root.expanded) {
+                cc.refresh();
+            }
+        }
     }
 
     ColumnLayout {
@@ -90,6 +127,59 @@ Item {
                             run.command("spectacle --region --delay 400");
                         }
                     }
+                }
+            }
+        }
+
+        // Sharing and touch: four small tiles.
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: cc.gap
+            readonly property real tile: (cc.width - cc.gap * 3) / 4
+
+            SmallTile {
+                Layout.preferredWidth: parent.tile
+                label: "Mirroring"
+                iconName: "screen-shared-symbolic"
+                fallbackIcon: "video-display"
+                checked: cc.mirroring
+                onClicked: {
+                    cc.mirroring = !cc.mirroring;
+                    run.command("/usr/local/bin/fendaros-mirroring " + (cc.mirroring ? "on --notify" : "off"));
+                    refreshSoon.restart();
+                }
+            }
+            SmallTile {
+                Layout.preferredWidth: parent.tile
+                label: "Nearby Share"
+                iconName: "send-to-symbolic"
+                fallbackIcon: "folder-network"
+                onClicked: {
+                    root.expanded = false;
+                    run.command("/usr/local/bin/fendaros-nearby-share");
+                }
+            }
+            SmallTile {
+                Layout.preferredWidth: parent.tile
+                label: cc.iconsHidden ? "Icons Hidden" : "Desktop Icons"
+                iconName: "user-desktop-symbolic"
+                fallbackIcon: "user-desktop"
+                checked: !cc.iconsHidden
+                onClicked: {
+                    cc.iconsHidden = !cc.iconsHidden;
+                    run.command("/usr/local/bin/fendaros-desktop-icons " + (cc.iconsHidden ? "hide" : "show"));
+                }
+            }
+            SmallTile {
+                Layout.preferredWidth: parent.tile
+                label: "Keyboard"
+                iconName: "input-keyboard-symbolic"
+                fallbackIcon: "input-keyboard"
+                checked: cc.keyboardOn
+                onClicked: {
+                    root.expanded = false;
+                    cc.keyboardOn = !cc.keyboardOn;
+                    run.command("/usr/local/bin/fendaros-keyboard " + (cc.keyboardOn ? "on" : "off"));
                 }
             }
         }

@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=FendarOS
+Comment=Calm FendarOS sounds
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

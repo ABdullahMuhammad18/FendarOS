@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nearby Share
+GenericName=Send and receive files with phones
+Comment=Quick Share with Android phones, LocalSend with iPhone, iPad, Mac and PCs
+Exec=/usr/local/bin/fendaros-nearby-share
+Icon=folder-network
+Categories=Utility;Network;FileTransfer;
+Keywords=airdrop;quick share;nearby;localsend;share;send;phone;android;iphone;

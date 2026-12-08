@@ -30,9 +30,15 @@
 | **Start-up** | Themed boot menu; animated boot screen with the chrome F, a filling violet bar and a mountain night scene (with a matching disk-encryption prompt); FendarOS login screen and splash. |
 | **Windows apps** | Wine (64- and 32-bit): double-click an `.exe` or `.msi` to run it. Bottles (one click in FendarOS Welcome) keeps each Windows app in its own sealed "bottle". |
 | **Face unlock** | Howdy with your laptop's Windows Hello infrared camera: sign in, unlock the screen and approve admin prompts by looking at the camera. Includes the IR-light helper many cameras need on Linux. |
-| **Security** | Firewall on (everything incoming blocked), AppArmor, hardened kernel and network settings, automatic security updates, firmware updates, Wi-Fi address privacy, optional full-disk encryption in the installer, Secure Boot support through Debian's signed boot loader. |
+| **Privacy tools** | Passwords (KeePassXC, offline; its Firefox add-on spots sign-in forms and fills them), Metadata Cleaner, Tor Browser, OnionShare, VPN support (WireGuard, OpenVPN; Proton VPN free in one click), System Restore (Timeshift snapshots), Cleaner (BleachBit). Firefox: HTTPS-only, strict tracker blocking, no telemetry. |
+| **Share & mirror** | Nearby Share: Android's built-in Quick Share, and LocalSend for iPhone, iPad and Mac (one click to add). Screen Mirroring: iPhone, iPad and Mac show their screen on FendarOS with their own Screen Mirroring button (AirPlay). Android Screen (scrcpy), Cast to TV (Miracast/Chromecast), Phone Link (KDE Connect). |
+| **Tablet and touch** | Tablet mode switches on when a 2-in-1 folds back; the screen turns with it; an on-screen keyboard comes up for text fields (and from Control Center). |
+| **Battery and sleep** | Battery health in the battery menu; Battery Protection (stop at 80% and run from the charger) on laptops that allow it, with the BIOS setting to use on those that don't (e.g. HP). Sleep, then hibernate after an hour on battery, where the PC can hibernate: no power used. |
+| **Sounds** | Calm FendarOS sounds: a startup chime, a glass tap for notifications, a chime when the charger is plugged in (original sounds, not Apple's). |
+| **Updates** | FendarOS's own parts update like everything else, in App Store → Updates, from FendarOS's signed update source. |
+| **Security** | Firewall on (everything incoming blocked; only the sharing features above are open, and only to the local network), AppArmor, hardened kernel and network settings, automatic security updates, firmware updates, Wi-Fi address privacy, optional full-disk encryption in the installer, Secure Boot support through Debian's signed boot loader. |
 | **Isolated spaces** | Virtual Machine Manager (KVM) with TPM 2.0 and Secure Boot firmware, ready for Windows 11. Distrobox and Podman for other Linux systems in containers. Nothing done inside them can change FendarOS. |
-| **Apps** | Simple names, in menus and window titles: Files, Terminal, App Store, Settings, Web Browser (Firefox), Text Editor, Documents, Photos, Videos, Archives, Calculator, Screenshot, Disks, System Monitor, Passwords, Virtual Machines. Searching an app's original name (e.g. "Dolphin") still finds it. LibreOffice, Spotify, VS Code, Steam and thousands more are one click away in the App Store. |
+| **Apps** | Simple names, in menus and window titles: Files, Terminal, App Store, Settings, Web Browser (Firefox), Text Editor, Documents, Photos, Videos, Archives, Calculator, Screenshot, Disks, System Monitor, Passwords, Wallet, System Restore, Cleaner, Virtual Machines. Searching an app's original name (e.g. "Dolphin") still finds it. LibreOffice, Spotify, VS Code, Steam and thousands more are one click away in the App Store. |
 | **Light and smooth** | Compressed RAM swap (zram), SSD trim, Intel thermal control and video decoding, light file indexing. |
 
 ## Get FendarOS
@@ -71,6 +77,9 @@ This takes 30 to 60 minutes. Options: `--light` (light look by default), `--no-f
 - **Face unlock:** run `fendaros-face setup`. At the login or lock screen, press Enter and look at the camera. Your password always works too. Other commands: `fendaros-face add | on | off | remove | status`.
 - **Windows 11 in a VM:** open Virtual Machine Manager, then New VM → pick the Windows 11 ISO. TPM and Secure Boot are added automatically.
 - **Look:** `fendaros-apply-theme --dark`, `--light`, or `--layout` (restores the top bar and dock).
+- **Updates:** App Store → Updates installs new FendarOS builds along with Debian's updates. A system installed before the update source existed joins it once with:
+  `curl -fsSL https://raw.githubusercontent.com/ABdullahMuhammad18/FendarOS/apt/join.sh | sudo bash`
+- **Desktop icons:** Control Center → Desktop Icons hides or shows them all (or `fendaros-desktop-icons hide|show`).
 
 ## Honest limits
 
@@ -80,6 +89,9 @@ This takes 30 to 60 minutes. Options: `--light` (light look by default), `--no-f
 - **Hardware:** built and tested for Intel graphics. AMD works with the included drivers. NVIDIA cards need the proprietary driver from Debian's `nvidia-driver` package for smooth blur.
 - The boot menu still names the system "Debian GNU/Linux", because Debian's Secure Boot loader needs that name to start.
 - If your PC won't start from the USB stick, turn off Secure Boot in its firmware settings while installing.
+- **AirDrop:** Apple's AirDrop needs an Apple-only Wi-Fi mode that Linux Wi-Fi drivers don't support. Quick Share (Android) and LocalSend (iPhone, iPad, Mac) are the working alternatives.
+- **Sleep without battery drain:** hibernation needs the swap the installer offers ("swap with hibernate") and Secure Boot off; Linux blocks hibernation while Secure Boot is on. Without it, sleep stays ordinary sleep, which uses a little power.
+- **Battery Protection** needs a laptop that lets Linux set a charge limit (Lenovo, ASUS, Dell, Framework, Samsung, Huawei, LG, System76 and others). HP keeps it in the BIOS: F10 → Battery Health Manager.
 
 ## Build it yourself
 

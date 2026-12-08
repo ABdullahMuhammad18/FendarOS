@@ -1,0 +1,8 @@
+#!/bin/sh
+# Register FendarOS as an installed package, so its updates show up in
+# App Store > Updates. (setup.sh has already applied the same files.)
+set -e
+if ls /usr/lib/fendaros-package/fendaros_*.deb >/dev/null 2>&1; then
+    dpkg -i /usr/lib/fendaros-package/fendaros_*.deb
+    rm -rf /usr/lib/fendaros-package
+fi

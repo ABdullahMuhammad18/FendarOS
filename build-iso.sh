@@ -40,6 +40,13 @@ payload="$BUILD/config/includes.chroot_after_packages/usr/lib/fendaros"
 mkdir -p "$payload"
 cp -a "$ROOT/fendaros/." "$payload/"
 chmod -R u+rwX,go+rX,go-w "$payload"
+# The "fendaros" package (built by packaging/build-deb.sh), if there is one:
+# installed by a hook so the live system and installs get FendarOS updates.
+if compgen -G "$OUT/deb/fendaros_*.deb" >/dev/null; then
+    mkdir -p "$BUILD/config/includes.chroot_after_packages/usr/lib/fendaros-package"
+    cp "$OUT"/deb/fendaros_*.deb "$BUILD/config/includes.chroot_after_packages/usr/lib/fendaros-package/"
+    echo "==> Including $(basename "$OUT"/deb/fendaros_*.deb)"
+fi
 
 cd "$BUILD"
 echo "==> Configuring live-build"

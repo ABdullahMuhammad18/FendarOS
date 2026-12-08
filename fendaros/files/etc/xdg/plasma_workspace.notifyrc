@@ -1,0 +1,4 @@
+# FendarOS: play the FendarOS startup chime when the desktop starts.
+[Event/startkde]
+Action=Sound
+Sound=desktop-login

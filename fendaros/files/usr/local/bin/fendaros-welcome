@@ -3,7 +3,7 @@
 
     fendaros-welcome               open it
     fendaros-welcome --first-run   open it once, at the first login (not in the live session)
-    fendaros-welcome --page NAME   open on a page (picture, look, face, windows, vm, keys, about)
+    fendaros-welcome --page NAME   open on a page (picture, look, face, windows, privacy, share, keys, apps, about)
 
 The window is QML (/usr/share/fendaros/welcome/main.qml); this file is the small
 backend behind its buttons. Without PyQt6 the simple dialog version runs instead.
@@ -179,6 +179,19 @@ class Backend(QObject):
     def bottlesInstalled(self):
         return subprocess.run(["flatpak", "info", "com.usebottles.bottles"], capture_output=True).returncode == 0 \
             if have("flatpak") else False
+
+    @pyqtSlot(str, result=bool)
+    def flatpakInstalled(self, app_id):
+        return have("flatpak") and subprocess.run(["flatpak", "info", app_id], capture_output=True).returncode == 0
+
+    @pyqtSlot(str)
+    def installFlatpaks(self, app_ids):
+        # In a terminal, so people see the download and can answer the admin prompt.
+        self.terminal(f"echo 'Installing from Flathub: {app_ids}'; flatpak install -y flathub {app_ids} && echo && echo 'Done. Reopen Welcome to start it.'")
+
+    @pyqtProperty(str, constant=True)
+    def hostName(self):
+        return os.uname().nodename
 
     @pyqtProperty(bool, constant=True)
     def vmInstalled(self):

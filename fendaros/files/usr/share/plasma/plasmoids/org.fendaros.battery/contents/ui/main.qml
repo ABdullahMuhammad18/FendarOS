@@ -15,11 +15,72 @@ import org.kde.kirigami as Kirigami
 import org.kde.coreaddons as KCoreAddons
 import org.kde.plasma.private.battery
 import org.kde.plasma.private.batterymonitor
+import org.kde.plasma.plasma5support as P5Support
 
 PlasmoidItem {
     id: root
 
     BatteryControlModel { id: battery }
+
+    // Battery health: how much the built-in battery holds now, compared with new.
+    Instantiator {
+        id: healthOf
+        property int value: 0
+        model: battery
+        delegate: QtObject {
+            required property int Capacity
+            required property bool IsPowerSupply
+            onCapacityChanged: healthOf.update()
+        }
+        function update() {
+            let v = 0;
+            for (let i = 0; i < count; ++i) {
+                const o = objectAt(i);
+                if (o && o.IsPowerSupply && o.Capacity > 0) {
+                    v = o.Capacity;
+                    break;
+                }
+            }
+            value = v;
+        }
+        onObjectAdded: update()
+        onObjectRemoved: update()
+    }
+
+    // Battery protection (stop at 80%): asked from FendarOS's helper when the menu opens.
+    property string care: "unsupported"   // on, off or unsupported
+    property string careHint: ""
+    P5Support.DataSource {
+        id: run
+        engine: "executable"
+        connectedSources: []
+        onNewData: (source, data) => {
+            const out = String(data["stdout"] || "").trim();
+            if (source.endsWith("fendaros-battery-care status")) {
+                root.care = out || "unsupported";
+            } else if (source.endsWith("fendaros-battery-care hint")) {
+                root.careHint = out;
+            }
+            disconnectSource(source);
+        }
+    }
+    function refreshCare() {
+        run.connectSource("/usr/local/sbin/fendaros-battery-care status");
+        run.connectSource("/usr/local/sbin/fendaros-battery-care hint");
+    }
+    function setCare(on) {
+        root.care = on ? "on" : "off";
+        run.connectSource("pkexec /usr/local/sbin/fendaros-battery-care " + (on ? "on" : "off"));
+        careCheck.restart();
+    }
+    Timer {
+        id: careCheck
+        interval: 4000
+        onTriggered: root.refreshCare()
+    }
+    onExpandedChanged: if (expanded) refreshCare()
+    Component.onCompleted: refreshCare()
+    readonly property int health: demo ? 92 : healthOf.value
     PowerProfilesControl {
         id: profiles
         isSilent: root.expanded

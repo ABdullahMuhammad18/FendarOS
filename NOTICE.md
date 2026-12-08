@@ -60,6 +60,8 @@ FendarOS installs these projects; their licenses apply to them:
 | FendarOS Control Center, Battery and Search (`org.fendaros.controlcenter`, `.battery`, `.search`) | use Plasma's network, Bluetooth (BluezQt), PowerDevil, audio (plasma-pa), MPRIS and notification modules, like Plasma's own applets | GPL-2.0-or-later |
 | FendarOS power screen (look-and-feel `logout/`) | written for Plasma's logout greeter interface; `timer.js` copied from Plasma's Breeze look-and-feel | GPL-2.0-or-later |
 | FendarOS volume/brightness pop-up (look-and-feel `osd/`) | `Osd.qml` copied from Plasma's Breeze look-and-feel; new `OsdItem.qml` | GPL-2.0-or-later |
+| FendarOS sounds (`/usr/share/sounds/fendaros`) | original, synthesised by `art/sounds.py` | GPL-3.0-or-later |
+| One-click apps in Welcome (not included, installed from Flathub when asked): Packet (Quick Share), LocalSend, Proton VPN (community build of Proton's open-source app), Bottles | flathub.org | their own licenses (GPL / Apache / MIT) |
 | dlib face models (downloaded by `fendaros-face`) | github.com/davisking/dlib-models, pinned to commit `fd81b63` | CC0 / see the dlib-models repository |
 | Papirus icons | Debian package `papirus-icon-theme` | GPL-3.0 |
 | Inter font (also built into the GRUB menu fonts) | Debian package `fonts-inter` | SIL Open Font License 1.1 |

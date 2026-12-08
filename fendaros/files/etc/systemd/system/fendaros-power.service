@@ -1,0 +1,11 @@
+[Unit]
+Description=FendarOS: battery protection and the deepest sleep this PC supports
+After=systemd-logind.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fendaros-battery-care apply
+ExecStart=/usr/local/sbin/fendaros-sleep-setup
+
+[Install]
+WantedBy=multi-user.target

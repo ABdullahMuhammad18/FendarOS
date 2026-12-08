@@ -3,10 +3,12 @@
 //   Battery                       55%
 //   Power Source: Battery
 //   3:12 remaining
+//   Battery Health: 92% · Normal
 //   ──────────────
 //   Energy Mode
 //     Low Power / ✓ Automatic / High Power
 //   ──────────────
+//   ✓ Battery Protection (charge to 80%)
 //   ✓ Show Percentage
 //     Battery Settings…
 import QtQuick
@@ -63,6 +65,13 @@ ColumnLayout {
             opacity: 0.65
             textFormat: Text.PlainText
         }
+        PC3.Label {
+            visible: root.health > 0
+            text: "Battery Health: " + root.health + "% · " + (root.health >= 80 ? "Normal" : "Service recommended")
+            font: Kirigami.Theme.smallFont
+            opacity: 0.65
+            textFormat: Text.PlainText
+        }
     }
 
     Kirigami.Separator { Layout.fillWidth: true; visible: energy.visible }
@@ -97,6 +106,32 @@ ColumnLayout {
     ColumnLayout {
         Layout.fillWidth: true
         spacing: 0
+        MenuRow {
+            text: "Battery Protection (charge to 80%)"
+            checkable: true
+            checked: root.care === "on"
+            opacity: root.care === "unsupported" ? 0.6 : 1
+            onClicked: {
+                if (root.care === "unsupported") {
+                    careHint.visible = !careHint.visible;
+                } else {
+                    root.setCare(root.care !== "on");
+                }
+            }
+        }
+        PC3.Label {
+            id: careHint
+            visible: false
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing * 2
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            text: root.careHint
+            wrapMode: Text.WordWrap
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+            textFormat: Text.PlainText
+        }
         MenuRow {
             text: "Show Percentage"
             checkable: true

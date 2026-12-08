@@ -1,0 +1,22 @@
+# FendarOS: what may reach this PC from the local network (opened only for
+# local network addresses by fendaros-firewall; everything else stays blocked).
+
+[FendarOS-Nearby]
+title=Nearby Share
+description=Receive files from Android phones (Quick Share) and from iPhone, iPad, Mac and PCs (LocalSend)
+ports=9300/tcp|53317
+
+[FendarOS-AirPlay]
+title=Screen Mirroring (AirPlay)
+description=Show an iPhone, iPad or Mac screen on this PC
+ports=7000,7001,7100/tcp|6000,6001,7011/udp
+
+[FendarOS-PhoneLink]
+title=Phone Link (KDE Connect)
+description=Files, clipboard and notifications with your phone
+ports=1714:1764/tcp|1714:1764/udp
+
+[FendarOS-Discovery]
+title=Find devices nearby (mDNS)
+description=Lets phones, printers and other PCs find this PC on the local network
+ports=5353/udp

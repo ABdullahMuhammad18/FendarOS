@@ -1,0 +1,20 @@
+#!/bin/bash
+# Show or hide every icon on the desktop (files stay where they are).
+#   fendaros-desktop-icons show | hide | toggle | status
+set -u
+STATE="${XDG_CONFIG_HOME:-$HOME/.config}/fendaros/desktop-icons"
+current() { [[ "$(cat "$STATE" 2>/dev/null)" == hidden ]] && echo hidden || echo shown; }
+apply() {
+    local mode=0
+    [[ "$1" == hidden ]] && mode=2   # 2 = hide files matching "*" (all of them)
+    local js="var ds = desktops(); for (var i = 0; i < ds.length; ++i) { ds[i].currentConfigGroup = [\"General\"]; ds[i].writeConfig(\"filterPattern\", \"*\"); ds[i].writeConfig(\"filterMode\", $mode); }"
+    busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s "$js" >/dev/null || return 1
+    mkdir -p "$(dirname "$STATE")" && echo "$1" > "$STATE"
+}
+case "${1:-toggle}" in
+    show) apply shown ;;
+    hide) apply hidden ;;
+    toggle) if [[ "$(current)" == hidden ]]; then apply shown; else apply hidden; fi ;;
+    status) current ;;
+    *) echo "usage: fendaros-desktop-icons show|hide|toggle|status" >&2; exit 2 ;;
+esac

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screen Mirroring
+GenericName=Show an iPhone, iPad or Mac screen
+Comment=Turn this PC into an AirPlay screen for iPhone, iPad and Mac
+Exec=/usr/local/bin/fendaros-mirroring on --notify
+Icon=video-display
+Categories=Utility;Network;
+Keywords=airplay;mirror;iphone;ipad;mac;cast;screen;uxplay;

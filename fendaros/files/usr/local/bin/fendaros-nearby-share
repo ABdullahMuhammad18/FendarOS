@@ -1,0 +1,22 @@
+#!/bin/bash
+# Nearby Share: receive (and send) files from phones and other computers.
+#  - Android: Quick Share, built into the phone (Packet on this PC)
+#  - iPhone, iPad, Mac, Windows: LocalSend (free app on those devices too)
+# Starts both; if they are not installed yet, opens Welcome to install them.
+set -u
+have() { flatpak info "$1" >/dev/null 2>&1; }
+PACKET=io.github.nozwock.Packet
+LOCALSEND=org.localsend.localsend_app
+if ! have "$PACKET" && ! have "$LOCALSEND"; then
+    exec /usr/local/bin/fendaros-welcome --page share
+fi
+if have "$PACKET"; then
+    # Fixed port (opened for the local network by FendarOS's firewall), keep running in the background.
+    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet enable-static-port true >/dev/null 2>&1 || true
+    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet static-port-number 9300 >/dev/null 2>&1 || true
+    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet run-in-background true >/dev/null 2>&1 || true
+    setsid flatpak run "$PACKET" >/dev/null 2>&1 < /dev/null &
+fi
+if have "$LOCALSEND"; then
+    setsid flatpak run "$LOCALSEND" >/dev/null 2>&1 < /dev/null &
+fi

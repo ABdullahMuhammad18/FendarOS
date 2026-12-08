@@ -1,0 +1,58 @@
+#!/bin/bash
+# Battery protection: stop charging at 80% (the PC then runs from the charger),
+# which keeps the battery healthy for longer. Works where the laptop lets Linux
+# set a charge limit (most Lenovo, ASUS, Dell, Framework, Samsung, Huawei, LG
+# and System76 laptops). HP laptops keep this setting in the BIOS instead
+# (Battery Health Manager).
+#   fendaros-battery-care status         supported | on | off
+#   fendaros-battery-care on | off       (as root; Settings uses pkexec)
+#   fendaros-battery-care apply          re-apply the saved choice (at start-up)
+#   fendaros-battery-care hint           where to find it on laptops where Linux cannot set it
+set -u
+STATE=/var/lib/fendaros/battery-care
+LIMIT=80
+START=75
+batteries() { for b in /sys/class/power_supply/BAT*; do [[ -w "$b/charge_control_end_threshold" || -e "$b/charge_control_end_threshold" ]] && echo "$b"; done; }
+supported() { [[ -n "$(batteries)" ]]; }
+set_limits() {
+    local end="$1" start="$2" b
+    for b in $(batteries); do
+        # Some firmware only accepts the start below the end: set them in a safe order.
+        if [[ -e "$b/charge_control_start_threshold" ]]; then
+            echo 0 > "$b/charge_control_start_threshold" 2>/dev/null || true
+        fi
+        echo "$end" > "$b/charge_control_end_threshold" || return 1
+        if [[ -e "$b/charge_control_start_threshold" ]]; then
+            echo "$start" > "$b/charge_control_start_threshold" 2>/dev/null || true
+        fi
+    done
+}
+need_root() { [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }; }
+case "${1:-status}" in
+    status)
+        if ! supported; then echo unsupported
+        elif [[ "$(cat "$STATE" 2>/dev/null)" == on ]]; then echo on
+        else echo off; fi ;;
+    on)
+        need_root; supported || { echo "This laptop does not let Linux set a charge limit." >&2; exit 3; }
+        set_limits "$LIMIT" "$START" || exit 1
+        mkdir -p "$(dirname "$STATE")" && echo on > "$STATE" ;;
+    off)
+        need_root; supported || exit 0
+        set_limits 100 0 || exit 1
+        mkdir -p "$(dirname "$STATE")" && echo off > "$STATE" ;;
+    hint)
+        # Where to switch it on when Linux cannot (shown in the battery menu).
+        vendor="$(tr '[:upper:]' '[:lower:]' < /sys/class/dmi/id/sys_vendor 2>/dev/null)"
+        case "$vendor" in
+            hp*|hewlett*) echo "On HP laptops, turn it on in the BIOS: restart, press F10, then Advanced › Power Management › Battery Health Manager › Maximize my battery health." ;;
+            *lenovo*) echo "If it stays off, update the BIOS, or use Lenovo Vantage once from Windows (the limit is kept)." ;;
+            *dell*) echo "Dell laptops also offer this in the BIOS: F2 › Power › Battery Charge Configuration › Primarily AC use." ;;
+            *asus*) echo "ASUS laptops also offer this in MyASUS (Windows) or the BIOS (Battery Health Charging)." ;;
+            *) echo 'This laptop does not let FendarOS limit charging. Look for "Battery health" or "Charge limit" in its BIOS/UEFI settings.' ;;
+        esac ;;
+    apply)
+        need_root
+        if supported && [[ "$(cat "$STATE" 2>/dev/null)" == on ]]; then set_limits "$LIMIT" "$START"; fi ;;
+    *) echo "usage: fendaros-battery-care status|on|off|apply" >&2; exit 2 ;;
+esac

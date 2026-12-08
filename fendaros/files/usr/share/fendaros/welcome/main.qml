@@ -32,6 +32,8 @@ Kirigami.ApplicationWindow {
         { key: "look", title: "Dark or light", icon: "preferences-desktop-theme-global" },
         { key: "face", title: "Face unlock", icon: "camera-web" },
         { key: "windows", title: "Windows apps", icon: "wine" },
+        { key: "privacy", title: "Privacy & safety", icon: "security-high" },
+        { key: "share", title: "Share & mirror", icon: "folder-network" },
         { key: "keys", title: "Shortcuts & touchpad", icon: "input-touchpad" },
         { key: "apps", title: "Apps & updates", icon: "system-software-update" },
         { key: "about", title: "About FendarOS", icon: "help-about" }
@@ -98,6 +100,32 @@ Kirigami.ApplicationWindow {
             anchors.fill: parent
             anchors.margins: Kirigami.Units.largeSpacing * 2
             spacing: Kirigami.Units.largeSpacing
+        }
+    }
+
+    // An app or feature: icon, name, what it does, and a button.
+    component ToolCard: Card {
+        id: tool
+        property string icon
+        property string title
+        property string text
+        property string buttonText
+        property string buttonIcon: "system-run"
+        signal action()
+        RowLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Kirigami.Icon { source: tool.icon; fallback: "applications-other"; Layout.preferredWidth: 48; Layout.preferredHeight: 48; Layout.alignment: Qt.AlignTop }
+            ColumnLayout {
+                Layout.fillWidth: true
+                QQC2.Label { text: tool.title; font.weight: Font.DemiBold }
+                QQC2.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.8; text: tool.text }
+                QQC2.Button {
+                    visible: tool.buttonText.length > 0
+                    text: tool.buttonText
+                    icon.name: tool.buttonIcon
+                    onClicked: tool.action()
+                }
+            }
         }
     }
 
@@ -514,6 +542,105 @@ Kirigami.ApplicationWindow {
                                         QQC2.Button { text: "Open Virtual Machines"; icon.name: "virt-manager"; onClicked: win.backend.open("virt-manager") }
                                     }
                                 }
+                            }
+                        }
+                        //END
+
+                        //BEGIN privacy and safety
+                        ColumnLayout {
+                            spacing: Kirigami.Units.gridUnit
+                            PageTitle {
+                                text: "Privacy & safety"
+                                subtitle: "FendarOS blocks everything coming in from the internet, keeps itself updated and protects apps from each other. These tools do the rest."
+                            }
+                            ToolCard {
+                                icon: "org.keepassxc.KeePassXC"
+                                title: "Passwords (KeePassXC)"
+                                text: "An offline password manager: your vault is an encrypted file on this PC, never in someone's cloud. With its Firefox add-on (already installed) it spots sign-in forms and fills them in. First time: create a vault, then in Passwords → Settings → Browser Integration, tick Firefox."
+                                buttonText: "Open Passwords"
+                                onAction: win.backend.open("keepassxc")
+                            }
+                            ToolCard {
+                                icon: "fr.romainvigier.MetadataCleaner"
+                                title: "Metadata Cleaner"
+                                text: "Photos and documents carry hidden details: where a photo was taken, the camera or phone, the author, editing history. Drop files in to remove them before you share."
+                                buttonText: "Open Metadata Cleaner"
+                                onAction: win.backend.open("metadata-cleaner")
+                            }
+                            ToolCard {
+                                icon: "torbrowser"
+                                title: "Tor Browser"
+                                text: "Browse through the Tor network: websites can't see where you are, and your internet provider can't see which sites you visit. The first start downloads Tor Browser and checks its signature."
+                                buttonText: "Open Tor Browser"
+                                onAction: win.backend.open("torbrowser-launcher")
+                            }
+                            ToolCard {
+                                icon: "com.protonvpn.www"
+                                title: "VPN"
+                                text: "Proton VPN is free, keeps no logs and shows no ads (one click to install). Have another VPN? Add its WireGuard or OpenVPN file in Settings → Wi-Fi & Internet → +."
+                                buttonText: win.backend.flatpakInstalled("com.protonvpn.www") ? "Open Proton VPN" : "Get Proton VPN"
+                                buttonIcon: win.backend.flatpakInstalled("com.protonvpn.www") ? "system-run" : "download"
+                                onAction: win.backend.flatpakInstalled("com.protonvpn.www") ? win.backend.open("flatpak run com.protonvpn.www") : win.backend.installFlatpaks("com.protonvpn.www")
+                            }
+                            ToolCard {
+                                icon: "onionshare"
+                                title: "OnionShare"
+                                text: "Send someone a file, or chat, privately over Tor, without any company in between."
+                                buttonText: "Open OnionShare"
+                                onAction: win.backend.open("onionshare")
+                            }
+                            ToolCard {
+                                icon: "timeshift"
+                                title: "System Restore"
+                                text: "Snapshots of the system (not your files). Take one before big changes; if something breaks, go back to it."
+                                buttonText: "Open System Restore"
+                                onAction: win.backend.open("timeshift-launcher")
+                            }
+                        }
+                        //END
+
+                        //BEGIN share and mirror
+                        ColumnLayout {
+                            spacing: Kirigami.Units.gridUnit
+                            PageTitle {
+                                text: "Share & mirror"
+                                subtitle: "Send files and show screens between this PC, phones and tablets on the same Wi-Fi."
+                            }
+                            ToolCard {
+                                icon: "folder-network"
+                                title: "Nearby Share"
+                                text: "Android: use Quick Share on the phone, it's built in. iPhone, iPad and Mac: install the free LocalSend app on them; it works like AirDrop. (AirDrop itself only works between Apple devices.) Both open together from Control Center → Nearby Share."
+                                buttonText: win.backend.flatpakInstalled("io.github.nozwock.Packet") ? "Open Nearby Share" : "Get Nearby Share"
+                                buttonIcon: win.backend.flatpakInstalled("io.github.nozwock.Packet") ? "system-run" : "download"
+                                onAction: win.backend.flatpakInstalled("io.github.nozwock.Packet") ? win.backend.open("/usr/local/bin/fendaros-nearby-share") : win.backend.installFlatpaks("io.github.nozwock.Packet org.localsend.localsend_app")
+                            }
+                            ToolCard {
+                                icon: "video-display"
+                                title: "Screen Mirroring from iPhone, iPad or Mac"
+                                text: "Turn it on (or use Control Center → Mirroring), then on the iPhone: Control Center → Screen Mirroring → " + win.backend.hostName + ". Works like an Apple TV."
+                                buttonText: "Turn on Screen Mirroring"
+                                onAction: win.backend.open("/usr/local/bin/fendaros-mirroring on --notify")
+                            }
+                            ToolCard {
+                                icon: "smartphone"
+                                title: "Android Screen"
+                                text: "See and control an Android phone on this PC. On the phone, turn on Developer options → USB debugging, plug it in with a cable, then open Android Screen."
+                                buttonText: "Open Android Screen"
+                                onAction: win.backend.open("scrcpy")
+                            }
+                            ToolCard {
+                                icon: "org.gnome.NetworkDisplays"
+                                title: "Cast to TV"
+                                text: "Show this PC's screen on a TV or projector that supports Miracast or Chromecast."
+                                buttonText: "Open Cast to TV"
+                                onAction: win.backend.open("gnome-network-displays")
+                            }
+                            ToolCard {
+                                icon: "kdeconnect"
+                                title: "Phone Link"
+                                text: "Pair your phone once (KDE Connect app on Android or iPhone) to share the clipboard and files, see notifications and send texts from the PC."
+                                buttonText: "Open Phone Link"
+                                onAction: win.backend.open("kdeconnect-app")
                             }
                         }
                         //END

@@ -29,3 +29,13 @@ ElectricBorderTiling=true
 
 [TabBox]
 LayoutName=thumbnail_grid
+
+# On-screen keyboard (Maliit): comes up when you tap a text field with a touch
+# screen or in tablet mode. Tablet mode switches on by itself when a 2-in-1 is
+# folded back (and the screen turns with it).
+[Wayland]
+InputMethod[$e]=/usr/share/applications/com.github.maliit.keyboard.desktop
+VirtualKeyboardEnabled=true
+
+[Input]
+TabletMode=auto

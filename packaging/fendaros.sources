@@ -1,0 +1,8 @@
+# FendarOS updates: new versions of FendarOS's own parts (look, tools, settings).
+# Only packages signed with FendarOS's key are accepted.
+Types: deb
+URIs: https://raw.githubusercontent.com/ABdullahMuhammad18/FendarOS/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/fendaros-archive-keyring.gpg

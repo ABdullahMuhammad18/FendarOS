@@ -1,0 +1,18 @@
+#!/bin/bash
+# Sleep that does not drain the battery: where this PC can hibernate (enough
+# swap space, and Secure Boot off — Linux blocks hibernation with Secure Boot
+# on), "Sleep" becomes "sleep, then hibernate after an hour on battery":
+# hibernating saves everything to the disk and uses no power at all. Where it
+# cannot, Sleep stays normal sleep. Runs at every start-up (fendaros-power.service).
+set -u
+CONF=/etc/xdg/powerdevilrc
+can="$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspendThenHibernate 2>/dev/null | awk '{print $2}' | tr -d '"')"
+mode=1   # 1 = sleep (suspend to RAM), 3 = sleep, then hibernate
+[[ "$can" == yes ]] && mode=3
+{
+    echo "# FendarOS (written at start-up by fendaros-sleep-setup): SleepMode 3 = sleep, then hibernate."
+    for profile in AC Battery LowBattery; do
+        printf '[%s][SuspendAndShutdown]\nSleepMode=%s\n\n' "$profile" "$mode"
+    done
+} > "$CONF.new" && mv "$CONF.new" "$CONF"
+echo "sleep mode: $([[ $mode == 3 ]] && echo "sleep, then hibernate" || echo "sleep") (CanSuspendThenHibernate=${can:-unknown})"

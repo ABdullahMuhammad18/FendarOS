@@ -105,6 +105,14 @@ title "Win+E"
 shot 15-win-e
 pkill -f dolphin; sleep 1
 
+step "Search, like Spotlight (Win+S)"
+krunner > "$OUT/krunner.log" 2>&1 &
+p=$!
+sleep 4
+xdotool type --delay 90 "term"; sleep 3
+shot 17-search
+kill $p 2>/dev/null; sleep 1
+
 step "Power screen (Ctrl+Alt+Del, and Shut Down from Start)"
 greeter="$(find /usr/lib/x86_64-linux-gnu/libexec /usr/libexec -name ksmserver-logout-greeter -type f 2>/dev/null | head -1)"
 if [[ -n "$greeter" ]]; then
@@ -146,7 +154,14 @@ if command -v fendaros-welcome >/dev/null; then
     p=$!
     sleep 8
     shot 40-welcome
-    kill $p 2>/dev/null
+    kill $p 2>/dev/null; sleep 1
+    for page in privacy share; do
+        fendaros-welcome --page "$page" > "$OUT/app-welcome-$page.log" 2>&1 &
+        p=$!
+        sleep 7
+        shot "41-welcome-$page"
+        kill $p 2>/dev/null; sleep 1
+    done
 fi
 
 step "Shortcut configuration"
