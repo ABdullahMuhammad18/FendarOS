@@ -230,7 +230,13 @@ install_mactahoe() {
     local d="$WORK/MacTahoe-kde"
     git init -q "$d"
     git -C "$d" remote add origin "$MACTAHOE_REPO"
-    git -C "$d" fetch -q --depth 1 origin "$MACTAHOE_COMMIT"
+    local try
+    for try in 1 2 3 4; do
+        git -C "$d" fetch -q --depth 1 origin "$MACTAHOE_COMMIT" && break
+        [[ $try -lt 4 ]] || die "Could not download the glass theme from GitHub (check the internet connection)"
+        warn "Download from GitHub failed, trying again in $((try * 15)) seconds"
+        sleep $((try * 15))
+    done
     git -C "$d" checkout -q FETCH_HEAD
     [[ "$(git -C "$d" rev-parse HEAD)" == "$MACTAHOE_COMMIT" ]] || die "MacTahoe-kde commit mismatch"
     # Installs Plasma style, colors, Kvantum and Aurorae themes into /usr/share (needs root).
