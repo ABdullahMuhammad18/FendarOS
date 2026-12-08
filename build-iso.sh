@@ -8,16 +8,15 @@
 set -Eeuo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+FENDAROS_VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 BUILD="$ROOT/build"
 OUT="$ROOT/output"
-ISO="FendarOS-${VERSION}-amd64.iso"
+ISO="FendarOS-${FENDAROS_VERSION}-amd64.iso"
 
 if [[ $EUID -ne 0 ]]; then exec sudo -E "$0" "$@"; fi
 
-# shellcheck disable=SC1091
-. /etc/os-release
-[[ "${VERSION_CODENAME:-}" == trixie ]] || echo "Warning: building on ${PRETTY_NAME:-an unknown system}; Debian 13 is what is tested." >&2
+host="$(. /etc/os-release && echo "${VERSION_CODENAME:-}|${PRETTY_NAME:-unknown}")"
+[[ "${host%%|*}" == trixie ]] || echo "Warning: building on ${host#*|}; Debian 13 is what is tested." >&2
 
 need=(live-build debootstrap xorriso squashfs-tools dosfstools mtools rsync apt-utils ca-certificates git)
 missing=()
@@ -45,7 +44,7 @@ chmod -R u+rwX,go+rX,go-w "$payload"
 cd "$BUILD"
 echo "==> Configuring live-build"
 lb config
-echo "==> Building FendarOS ${VERSION} (this takes a while)"
+echo "==> Building FendarOS ${FENDAROS_VERSION} (this takes a while)"
 lb build 2>&1 | tee "$OUT/build.log"
 
 found="$(find "$BUILD" -maxdepth 1 -name '*.iso' -print -quit)"
