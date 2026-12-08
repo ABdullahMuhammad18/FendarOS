@@ -44,7 +44,6 @@ jobs:
 
   setup-on-debian:
     name: install.sh on a fresh Debian 13
-    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -94,7 +93,6 @@ jobs:
 
   iso:
     name: Build ISO
-    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     steps:
@@ -116,14 +114,13 @@ jobs:
           ls -lh output/
       - name: Check the ISO's contents
         run: |
-          sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=25 && sudo apt-get install -y -qq xorriso >/dev/null
+          cat > check-iso.sh <<'CHECK'
           ISO=$(ls output/*.iso)
           xorriso -indev "$ISO" -find / -type f 2>/dev/null | tr -d "'" > iso-files.txt
           for f in /live/filesystem.squashfs /boot/grub/grub.cfg /isolinux/isolinux.bin /dists/trixie/Release /boot/grub/splash.png; do
             grep -qx "$f" iso-files.txt || { echo "::error::ISO is missing $f"; exit 1; }
           done
           grep -q '^/live/vmlinuz' iso-files.txt || { echo "::error::no kernel in /live"; exit 1; }
-          sudo apt-get install -y -qq squashfs-tools >/dev/null
           xorriso -osirrox on -indev "$ISO" -extract /live/filesystem.squashfs fs.squashfs >/dev/null 2>&1
           unsquashfs -l fs.squashfs > fs-files.txt; rm -f fs.squashfs
           for f in usr/lib/fendaros/setup.sh usr/share/plymouth/themes/fendaros/fendaros.script usr/share/aurorae/themes/MacTahoe-Dark \
@@ -144,12 +141,18 @@ jobs:
             grep -q "/pool/.*/$p" iso-files.txt || { echo "::error::installer pool is missing $p*.deb"; exit 1; }
           done
           echo "ISO structure OK"
+          CHECK
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends xorriso squashfs-tools >/dev/null
+            bash -euo pipefail check-iso.sh'
       - name: Boot test (live desktop + UEFI boot menu)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get install -y -qq qemu-system-x86 ovmf imagemagick >/dev/null
-          tests/boot-test.sh output/*.iso boot-test
+          docker run --rm --device /dev/kvm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -c '
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              qemu-system-x86 ovmf imagemagick xorriso python3 >/dev/null
+            tests/boot-test.sh output/*.iso boot-test; rc=$?; chmod -R a+rwX boot-test 2>/dev/null; exit $rc'
       - name: Publish boot test results for diagnosis (public "ci-diagnostics" pre-release)
         if: always() && github.event_name != 'pull_request' && hashFiles('boot-test/*') != ''
         continue-on-error: true
@@ -228,11 +231,12 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 || sudo apt-get update -qq -o Acquire::Retries=3
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils xorriso >/dev/null
-          for i in 1 2 3; do pip install --quiet --no-cache-dir --retries 5 pillow && break; sleep 10; done
       - name: Take the screenshots
-        run: python3 tests/ui-tour.py fendaros.iso screenshots
+        run: |
+          docker run --rm --device /dev/kvm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -c '
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+              qemu-system-x86 qemu-utils xorriso python3 python3-pil >/dev/null
+            python3 tests/ui-tour.py fendaros.iso screenshots; rc=$?; chmod -R a+rwX screenshots 2>/dev/null; exit $rc'
       - name: Publish them (public "screenshots" pre-release)
         if: always()
         env:
