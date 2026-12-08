@@ -29,6 +29,23 @@ jobs:
             apt-get install -y -qq --no-install-recommends ca-certificates sudo >/dev/null
             bash fendaros/setup.sh --no-face --no-windows --no-vm > preview/setup.log 2>&1 || { tail -80 preview/setup.log; exit 1; }
             tail -25 preview/setup.log
+            # the same checks as the install test (build-iso.yml)
+            set -x
+            dpkg-divert --list "*LockScreenUi.qml" | grep -q "LockScreenUi.qml.debian"
+            grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
+            test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/BigClock.qml
+            test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
+            grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
+            test -s /usr/share/locale/en@fendaros/LC_MESSAGES/dolphin.mo && test -s /usr/share/locale/en@fendaros/LC_MESSAGES/systemsettings.mo
+            test -f /usr/share/plasma/plasmoids/org.fendaros.launcher/metadata.json
+            grep -q "Meta+E" /etc/skel/.config/kglobalshortcutsrc
+            test -f /usr/share/kwin/scripts/fendarosgestures/contents/ui/main.qml
+            test -f /etc/pam.d/kde-fingerprint && test -L /etc/systemd/system/graphical.target.wants/fendaros-auth-hints.service
+            python3 -c "import PyQt6.QtQuick" && test -f /usr/share/fendaros/welcome/main.qml
+            grep -q "BackgroundNormal=139,92,246" /usr/share/color-schemes/MacTahoeDark.colors
+            set +x
+            echo "install checks OK"
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
               xvfb xdotool imagemagick x11-utils dbus-x11 kwin-x11 libgl1-mesa-dri xauth >/dev/null
             bash tests/preview.sh preview
