@@ -4,13 +4,19 @@
 
 ![FendarOS](docs/screens/brand.png)
 
-![Boot menu](docs/screens/boot-menu.png)
+![The FendarOS live desktop](docs/screens/live-desktop.png)
+
+*The live desktop, as captured by the automatic boot test in a virtual machine: glass top bar, floating dock, "Install FendarOS" on the desktop.*
+
+| Installer USB boot menu | Installed system's boot menu |
+| --- | --- |
+| ![](docs/screens/live-boot-menu.png) | ![](docs/screens/boot-menu.png) |
 
 | Boot animation | Disk unlock | After login |
 | --- | --- | --- |
 | ![](docs/screens/boot-animation.png) | ![](docs/screens/disk-unlock.png) | ![](docs/screens/login-splash.png) |
 
-*These are real renders: the boot menu from GRUB in a virtual machine, the boot animation from Plymouth, the splash from Qt. Every release also includes a screenshot of the live desktop, taken by the automatic boot test.*
+*All real renders: boot menus from GRUB in a virtual machine, the boot animation from Plymouth, the splash from Qt. Every release includes a new desktop screenshot from the automatic boot test.*
 
 ## What you get
 
@@ -28,7 +34,10 @@
 
 ### Option 1: the installer ISO (recommended)
 
-1. Download the newest release from this repository's **Releases** page. If the ISO comes in parts, join them as `HOW-TO-JOIN.txt` explains (GitHub limits single files to 2 GB).
+1. Download the newest release from this repository's **Releases** page: both `FendarOS-1.0-amd64.iso.part0` and `.part1`. Join them as `HOW-TO-JOIN.txt` explains (GitHub limits single files to 2 GB). On Windows, in Command Prompt in your Downloads folder:
+   ```
+   copy /b FendarOS-1.0-amd64.iso.part0 + FendarOS-1.0-amd64.iso.part1 FendarOS-1.0-amd64.iso
+   ```
 2. Write it to a USB stick (8 GB or more) with [Rufus](https://rufus.ie) or [balenaEtcher](https://etcher.balena.io). In Rufus, keep "GPT" and "UEFI".
 3. Back up your files. Then boot the PC from the USB stick (often F12, F9 or Esc at power-on).
 4. Pick **Try or install FendarOS**. Look around, then click **Install FendarOS** in the dock.

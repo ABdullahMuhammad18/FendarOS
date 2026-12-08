@@ -65,6 +65,9 @@ dock.hiding = "dodgewindows";
 try { dock.floating = true; } catch (e) { }
 
 var start = safeAdd(dock, "org.kde.plasma.kickerdash");
+// The Application Dashboard (kicker family) takes a custom button image, not "icon".
+setConfig(start, ["General"], "useCustomButtonImage", true);
+setConfig(start, ["General"], "customButtonImage", logo);
 setConfig(start, ["General"], "icon", logo);
 setConfig(start, ["Shortcuts"], "global", "Meta+A");
 

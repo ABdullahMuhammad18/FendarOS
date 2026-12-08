@@ -55,6 +55,11 @@ for (const t of ["org.kde.plasma.kickoff", "org.kde.plasma.systemtray", "org.kde
     if (!types(top).includes(t)) fail("top bar is missing " + t);
 for (const t of ["org.kde.plasma.kickerdash", "org.kde.plasma.icontasks"])
     if (!types(dock).includes(t)) fail("dock is missing " + t);
+const dash = dock.widgets.find((w) => w.type === "org.kde.plasma.kickerdash");
+if (dash.config["General/useCustomButtonImage"] !== true || !String(dash.config["General/customButtonImage"]).endsWith(".svg"))
+    fail("dock launcher must use the FendarOS logo as its custom button image");
+const menu = top.widgets.find((w) => w.type === "org.kde.plasma.kickoff");
+if (!String(menu.config["General/icon"]).endsWith(".svg")) fail("top-bar menu must use the FendarOS logo");
 const tasks = dock.widgets.find((w) => w.type === "org.kde.plasma.icontasks");
 const launchers = tasks.config["General/launchers"];
 if (!Array.isArray(launchers) || launchers.length < 5) fail("dock launchers missing");
