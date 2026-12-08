@@ -20,15 +20,17 @@ PlasmoidItem {
     id: launcher
 
     readonly property bool launchpad: Plasmoid.configuration.launchpad
-    property Item launchpadWindow: null
+    property var launchpadWindow: null   // a window, not an Item
 
     Plasmoid.icon: Plasmoid.configuration.icon
     toolTipMainText: launchpad ? "All apps" : "Start"
     toolTipSubText: launchpad ? "Every app on this PC (Meta+A)" : "Pinned apps, recent files and search (Meta)"
 
-    // In a panel this is always the button; the menu pops up from it.
-    switchWidth: Kirigami.Units.gridUnit * 30
-    switchHeight: Kirigami.Units.gridUnit * 30
+    // In a panel this is always the button; the menu pops up from it. (The
+    // full-screen grid shows its button as the "full" representation, so it
+    // must never switch to the compact one.)
+    switchWidth: launchpad ? 0 : Kirigami.Units.gridUnit * 30
+    switchHeight: launchpad ? 0 : Kirigami.Units.gridUnit * 30
     preferredRepresentation: launchpad ? fullRepresentation : compactRepresentation
     compactRepresentation: launchpad ? null : buttonComponent
     fullRepresentation: launchpad ? buttonComponent : menuComponent
