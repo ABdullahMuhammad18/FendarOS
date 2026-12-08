@@ -163,7 +163,8 @@ FocusScope {
                 GridView {
                     id: pinned
                     Layout.fillWidth: true
-                    Layout.preferredHeight: cellHeight * 3
+                    // As many rows as there are pinned apps (up to three); the rest scrolls.
+                    Layout.preferredHeight: cellHeight * Math.max(1, Math.min(3, Math.ceil(count / 6)))
                     cellWidth: Math.floor(width / 6)
                     cellHeight: Math.round(menu.unit * 5.2)
                     model: launcher.favorites
