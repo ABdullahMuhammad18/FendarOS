@@ -10,6 +10,7 @@
 !papirus-icon-theme
 !fonts-inter
 !kdialog
+!plasma-widgets-addons
 kde-config-sddm
 plasma-nm
 plasma-pa

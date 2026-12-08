@@ -64,6 +64,7 @@ jobs:
             command -v howdy && python3 -c "import dlib, cv2; print(\"dlib\", dlib.__version__)"
             ! grep -q pam_howdy /etc/pam.d/common-auth   # face unlock stays off until a face is enrolled
             test -x /usr/local/bin/linux-enable-ir-emitter
+            tests/check-widgets.sh /
             echo "setup OK"
           '
 
@@ -107,6 +108,8 @@ jobs:
             grep -q "squashfs-root/$f" fs-files.txt || { echo "::error::live system is missing /$f"; exit 1; }
           done
           grep -q 'squashfs-root/usr/lib/fendaros/debs/howdy_.*\.deb' fs-files.txt || { echo "::error::Howdy package missing"; exit 1; }
+          sed 's|^squashfs-root||' fs-files.txt > fs-paths.txt
+          tests/check-widgets.sh --list fs-paths.txt || { echo "::error::a top bar or dock widget is not installed"; exit 1; }
           for p in grub-pc_ grub-efi-amd64_ grub-efi-amd64-signed_ shim-signed_ cryptsetup-initramfs_; do
             grep -q "/pool/.*/$p" iso-files.txt || { echo "::error::installer pool is missing $p*.deb"; exit 1; }
           done
