@@ -252,7 +252,7 @@ sh("echo '---- dock launcher config ----'; grep -n -A14 'plugin=org.kde.plasma.k
    "echo '---- top menu config ----'; grep -n -A10 'plugin=org.kde.plasma.kickoff' ~/.config/plasma-org.kde.plasma.desktop-appletsrc")
 
 key("alt-f1")
-time.sleep(2.5)
+time.sleep(5)
 shot("02-start-menu", "Start menu: search, pinned apps, recent files, your picture, power (Win key or Alt+F1)")
 for k in ["t", "e", "r", "m"]:
     key(k)
@@ -349,6 +349,8 @@ time.sleep(2.5)
 # ---------------------------------------------------------------- Windows apps
 say("==> A Windows program")
 # First run sets up the Windows folder (C:); skip the .NET and web-engine installers here.
+# Windows programs draw through Xwayland, which needs the session's X key.
+sh("export XAUTHORITY=$(ls $XDG_RUNTIME_DIR/xauth_* 2>/dev/null | head -1); echo xauth=$XAUTHORITY", 10)
 sh("WINEDLLOVERRIDES='mscoree,mshtml=' WINEDEBUG=-all wineboot -i", 300, 2)
 bg("WINEDEBUG=-all wine notepad", 10)
 shot("12j-windows-app", "A Windows program (Notepad) running with Wine")

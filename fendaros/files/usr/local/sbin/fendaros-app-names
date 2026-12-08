@@ -45,6 +45,8 @@ fr.romainvigier.MetadataCleaner|Metadata Cleaner||
 timeshift-gtk|System Restore||Timeshift
 org.bleachbit.BleachBit|Cleaner||BleachBit
 bleachbit|Cleaner||BleachBit
+org.bleachbit.BleachBit-root|HIDE||
+bleachbit-root|HIDE||
 org.gnome.NetworkDisplays|Cast to TV||Network Displays;Miracast;Chromecast
 scrcpy|Android Screen||scrcpy
 scrcpy-console|HIDE||
