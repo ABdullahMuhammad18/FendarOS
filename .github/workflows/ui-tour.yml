@@ -47,6 +47,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sudo find screenshots -type f -size 0 -delete 2>/dev/null || true
           gh release delete screenshots --yes --cleanup-tag 2>/dev/null || true
           gh release create screenshots screenshots/* --prerelease --target "$GITHUB_SHA" \
             --title "FendarOS screenshots ($TAG)" \
