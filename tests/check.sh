@@ -12,6 +12,12 @@ echo "Shell scripts"
 mapfile -t scripts < <(grep -rlE '^#!.*\b(ba)?sh\b' --exclude-dir=.git --exclude-dir=build --exclude-dir=output . | grep -v '\.py$' | sort)
 if shellcheck -x "${scripts[@]}"; then pass "shellcheck: ${#scripts[@]} scripts"; else bad "shellcheck"; fi
 for s in "${scripts[@]}"; do bash -n "$s" || bad "syntax: $s"; done
+mapfile -t pyscripts < <(grep -rlE '^#!.*python3' fendaros/files tests art 2>/dev/null | sort)
+if python3 - "${pyscripts[@]}" <<'PY'; then pass "python syntax: ${#pyscripts[@]} scripts"; else bad "python syntax"; fi
+import ast, sys
+for f in sys.argv[1:]:
+    ast.parse(open(f).read(), f)
+PY
 
 echo "Config files"
 python3 - <<'PY' || fail=1
