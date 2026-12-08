@@ -46,4 +46,6 @@ for f in boot-start boot boot-unlock; do [[ -s "$OUT/$f.png" ]] || { echo "FAIL:
 # A broken script leaves the screen a single colour: make sure the logo is there.
 colours=$(convert "$OUT/boot.png" -format %k info:)
 (( colours > 200 )) || { echo "FAIL: boot screen looks empty ($colours colours)"; exit 1; }
+chmod -R a+rX "$OUT"
+[[ -n "${SUDO_UID:-}" ]] && chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$OUT"
 echo "Plymouth preview OK: $OUT"

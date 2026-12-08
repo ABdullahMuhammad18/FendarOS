@@ -35,6 +35,7 @@ jobs:
       - name: Render the boot animation with the real Plymouth
         run: sudo tests/plymouth-preview.sh previews
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: previews
           path: previews/
@@ -118,6 +119,7 @@ jobs:
           tests/boot-test.sh output/*.iso boot-test
       - name: Upload boot test screenshots and logs
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: boot-test
