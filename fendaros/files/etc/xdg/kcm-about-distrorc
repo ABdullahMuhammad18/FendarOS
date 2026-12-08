@@ -2,4 +2,5 @@
 Name=FendarOS
 LogoPath=/usr/share/fendaros/logo-256.png
 Website=https://fendaro.online
-Variant=1.0 · Debian 13 base
+Version=1.0
+Variant=Based on Debian 13

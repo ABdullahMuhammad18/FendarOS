@@ -271,6 +271,22 @@ install_files() {
     ok "Files installed"
 }
 
+# Write the full colour scheme into the system-wide defaults. KDE apps take their
+# colours from these entries (the scheme's name alone is not enough), so without
+# them new accounts would get light panels inside dark apps.
+apply_default_colors() {
+    local scheme=MacTahoeDark f
+    [[ $VARIANT == light ]] && scheme=MacTahoeLight
+    f="/usr/share/color-schemes/$scheme.colors"
+    [[ -f "$f" ]] || die "Colour scheme $f is missing"
+    sed -i '/^# --- FendarOS colours/,$d' /etc/xdg/kdeglobals
+    {
+        echo "# --- FendarOS colours ($scheme), copied from $f ---"
+        awk '/^\[/{keep = ($0 != "[General]")} keep' "$f"
+    } >> /etc/xdg/kdeglobals
+    ok "Colour scheme $scheme set for every account"
+}
+
 setup_boot() {
     step "Setting up the boot animation and boot menu"
     plymouth-set-default-theme fendaros
@@ -414,6 +430,10 @@ setup_live() {
     cp -a "$HERE/calamares/etc/." /etc/calamares/
     install -m 0755 "$HERE/calamares/helpers/calamares-sources-final" /usr/share/calamares/helpers/calamares-sources-final
     sed -i 's/^branding:.*/branding: fendaros/' /etc/calamares/settings.conf
+    # The live user may use virtual machines without a password prompt.
+    mkdir -p /etc/live/config.conf.d
+    echo 'LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev powerdev scanner bluetooth debian-tor libvirt kvm"' \
+        > /etc/live/config.conf.d/10-fendaros.conf
     # Rename the installer launcher.
     if [[ -f /usr/share/applications/calamares-install-debian.desktop ]]; then
         sed -i -e 's/^Name=.*/Name=Install FendarOS/' -e 's/^Comment=.*/Comment=Install FendarOS on this computer/' \
@@ -460,6 +480,7 @@ main() {
     install_packages
     install_mactahoe
     install_files
+    apply_default_colors
     setup_boot
     setup_login
     setup_performance
