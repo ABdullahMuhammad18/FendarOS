@@ -248,7 +248,7 @@ install_mactahoe() {
 install_files() {
     step "Installing FendarOS files (look and feel, boot screen, login screen, tools)"
     cp -a --no-preserve=ownership "$FILES_DIR/." /
-    chmod 0755 /usr/local/bin/fendaros-*
+    chmod 0755 /usr/local/bin/fendaros-* /usr/local/sbin/fendaros-*
     # Light or dark default
     if [[ $VARIANT == light ]]; then
         sed -i -e 's/^ColorScheme=MacTahoeDark/ColorScheme=MacTahoeLight/' \
@@ -266,6 +266,10 @@ install_files() {
         cp -a --no-preserve=ownership "$HERE/." /usr/lib/fendaros/
     fi
     printf 'NAME="FendarOS"\nVERSION="%s"\nBASE="Debian 13 (trixie)"\nVARIANT="%s"\n' "$FENDAROS_VERSION" "$VARIANT" > /etc/fendaros-release
+    # Keep the boot loader folder named "debian" (Secure Boot) once the system is called FendarOS.
+    if [[ -f /etc/default/grub ]]; then sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR=Debian/' /etc/default/grub; fi
+    /usr/local/sbin/fendaros-os-release
+    /usr/local/sbin/fendaros-app-names
     update-desktop-database -q /usr/share/applications 2>/dev/null || true
     gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true
     ok "Files installed"
@@ -432,7 +436,8 @@ setup_live() {
     sed -i 's/^branding:.*/branding: fendaros/' /etc/calamares/settings.conf
     # The live user may use virtual machines without a password prompt.
     mkdir -p /etc/live/config.conf.d
-    echo 'LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev powerdev scanner bluetooth debian-tor libvirt kvm"' \
+    printf '%s\n' 'LIVE_USER_FULLNAME="FendarOS Live"' \
+        'LIVE_USER_DEFAULT_GROUPS="audio cdrom dip floppy video plugdev netdev powerdev scanner bluetooth debian-tor libvirt kvm"' \
         > /etc/live/config.conf.d/10-fendaros.conf
     # Rename the installer launcher.
     if [[ -f /usr/share/applications/calamares-install-debian.desktop ]]; then
@@ -489,6 +494,7 @@ main() {
     if [[ $WANT_VM -eq 1 ]]; then optional "Virtual machines" setup_vm; fi
     if [[ $WANT_FACE -eq 1 ]]; then optional "Face unlock" setup_face; fi
     if [[ $CHROOT -eq 1 ]]; then setup_live; fi
+    /usr/local/sbin/fendaros-app-names   # apps added since the files were installed
     apply_for_user
     summary
 }

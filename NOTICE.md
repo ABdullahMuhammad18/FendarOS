@@ -3,6 +3,39 @@
 FendarOS's own scripts, configuration and artwork are licensed under the GNU GPL v3 or later (see `LICENSE`).
 FendarOS is an independent project. It is not affiliated with Debian, KDE, Microsoft or Apple.
 
+## Names shown in FendarOS
+
+FendarOS gives the apps it includes simple names in its menus and dock. They are
+still the original projects, credited in each app's About window:
+
+| Shown as | The app is |
+| --- | --- |
+| Files | Dolphin (KDE) |
+| Terminal | Konsole (KDE) |
+| App Store | Discover (KDE) |
+| Settings | System Settings (KDE) |
+| System Info | Info Center (KDE) |
+| System Monitor | System Monitor (KDE) |
+| Text Editor | KWrite (KDE) |
+| Documents | Okular (KDE) |
+| Photos | Gwenview (KDE) |
+| Videos | Haruna |
+| Archives | Ark (KDE) |
+| Calculator | KCalc (KDE) |
+| Screenshot | Spectacle (KDE) |
+| Disks | KDE Partition Manager |
+| Passwords | KWallet Manager (KDE) |
+| Web Browser | Firefox ESR (Mozilla, as packaged by Debian) |
+| Virtual Machines | Virtual Machine Manager (virt-manager) |
+| Resource Monitor | btop |
+| FendarOS installer | Calamares |
+
+The system calls itself FendarOS; underneath it is Debian 13, and `ID=debian` is
+kept so software made for Debian keeps working. Debian's own system description
+stays in `/usr/lib/os-release.debian`.
+
+## Licenses
+
 FendarOS installs these projects; their licenses apply to them:
 
 | Part | Where it comes from | License |

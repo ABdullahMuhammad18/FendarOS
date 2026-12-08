@@ -28,6 +28,7 @@
 | **Face unlock** | Howdy with your laptop's Windows Hello infrared camera: sign in, unlock the screen and approve admin prompts by looking at the camera. Includes the IR-light helper many cameras need on Linux. |
 | **Security** | Firewall on (everything incoming blocked), AppArmor, hardened kernel and network settings, automatic security updates, firmware updates, Wi-Fi address privacy, optional full-disk encryption in the installer, Secure Boot support through Debian's signed boot loader. |
 | **Isolated spaces** | Virtual Machine Manager (KVM) with TPM 2.0 and Secure Boot firmware, ready for Windows 11. Distrobox and Podman for other Linux systems in containers. Nothing done inside them can change FendarOS. |
+| **Apps** | Simple names, ready to use: Files, Terminal, App Store, Settings, Web Browser (Firefox), Text Editor, Documents, Photos, Videos, Archives, Calculator, Screenshot, Disks, System Monitor, Passwords, Virtual Machines. Searching an app's original name (e.g. "Dolphin") still finds it. LibreOffice, Spotify, VS Code, Steam and thousands more are one click away in the App Store. |
 | **Light and smooth** | Compressed RAM swap (zram), SSD trim, Intel thermal control and video decoding, light file indexing. |
 
 ## Get FendarOS
@@ -102,4 +103,4 @@ To build locally on Debian 13 (about 30 GB free disk space, 1 to 2 hours): `sudo
 
 ## Credits
 
-FendarOS is built on Debian, KDE Plasma, MacTahoe-kde by vinceliuice, Howdy, linux-enable-ir-emitter, Wine, Papirus icons and the Inter font. See [NOTICE.md](NOTICE.md) for licenses. FendarOS is an independent project, not affiliated with Debian, KDE, Microsoft or Apple.
+FendarOS is built on Debian, KDE Plasma, MacTahoe-kde by vinceliuice, Howdy, linux-enable-ir-emitter, Wine, Papirus icons and the Inter font. The apps keep their credits in their About windows; [NOTICE.md](NOTICE.md) lists which app is behind each simple name, and the licenses. FendarOS is an independent project, not affiliated with Debian, KDE, Microsoft or Apple.

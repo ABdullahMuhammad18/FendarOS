@@ -32,6 +32,7 @@ jobs:
           tests/check.sh
           tests/sources-test.sh
           tests/packages-test.sh
+          tests/app-names-test.sh
       - name: Render the boot animation with the real Plymouth
         run: sudo tests/plymouth-preview.sh previews
       - uses: actions/upload-artifact@v4
@@ -66,6 +67,13 @@ jobs:
             test -x /usr/local/bin/linux-enable-ir-emitter
             tests/check-widgets.sh /
             grep -q "^\[Colors:View\]" /etc/xdg/kdeglobals   # full dark colours for new accounts
+            grep -qx "Name=Files" /usr/local/share/applications/org.kde.dolphin.desktop
+            grep -qx "Name=Terminal" /usr/local/share/applications/org.kde.konsole.desktop
+            grep -qx "Name=App Store" /usr/local/share/applications/org.kde.discover.desktop
+            grep -qx "Name=Web Browser" /usr/local/share/applications/firefox-esr.desktop
+            grep -q "^NAME=\"FendarOS\"" /usr/lib/os-release && grep -qx "ID=debian" /usr/lib/os-release
+            dpkg-divert --list /usr/lib/os-release | grep -q os-release.debian
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall base-files >/dev/null && grep -q "^NAME=\"FendarOS\"" /usr/lib/os-release   # survives updates
             echo "setup OK"
           '
 
@@ -109,6 +117,7 @@ jobs:
             grep -q "squashfs-root/$f" fs-files.txt || { echo "::error::live system is missing /$f"; exit 1; }
           done
           grep -q 'squashfs-root/usr/lib/fendaros/debs/howdy_.*\.deb' fs-files.txt || { echo "::error::Howdy package missing"; exit 1; }
+          grep -q 'squashfs-root/usr/local/share/applications/org.kde.dolphin.desktop' fs-files.txt || { echo "::error::simple app names missing"; exit 1; }
           sed 's|^squashfs-root||' fs-files.txt > fs-paths.txt
           tests/check-widgets.sh --list fs-paths.txt || { echo "::error::a top bar or dock widget is not installed"; exit 1; }
           for p in grub-pc_ grub-efi-amd64_ grub-efi-amd64-signed_ shim-signed_ cryptsetup-initramfs_; do

@@ -1,0 +1,3 @@
+// FendarOS: after every package change, keep the simple app names and the
+// FendarOS system name in step with what is installed.
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/fendaros-app-names ]; then /usr/local/sbin/fendaros-app-names || true; fi; if [ -x /usr/local/sbin/fendaros-os-release ]; then /usr/local/sbin/fendaros-os-release || true; fi"; };
