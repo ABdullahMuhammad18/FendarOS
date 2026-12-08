@@ -1,10 +1,10 @@
 // FendarOS boot animation (Plymouth "script" plugin).
-// Logo and name fade in over a glowing night-blue background; a light glides
-// along a glass track while the system starts. Handles disk-encryption
-// passwords, questions and messages.
+// The chrome F and the name fade in over a night scene with mountains; a violet
+// bar fills as the system starts, with a light gliding along it. Handles
+// disk-encryption passwords, questions and messages.
 
-Window.SetBackgroundTopColor(0.020, 0.027, 0.078);
-Window.SetBackgroundBottomColor(0.043, 0.071, 0.212);
+Window.SetBackgroundTopColor(0.024, 0.020, 0.047);
+Window.SetBackgroundBottomColor(0.071, 0.043, 0.149);
 
 screen_w = Window.GetWidth();
 screen_h = Window.GetHeight();
@@ -26,9 +26,16 @@ fun place(sprite, img, cx, top) {
 
 centre_x = screen_w / 2;
 
+// ---- night scene with mountains, scaled to fill the screen
+bg_image = Image("background.png");
+bg_scale = Math.Max(screen_w / bg_image.GetWidth(), screen_h / bg_image.GetHeight());
+bg_image = bg_image.Scale(Math.Int(bg_image.GetWidth() * bg_scale), Math.Int(bg_image.GetHeight() * bg_scale));
+background = Sprite(bg_image);
+background.SetPosition(Math.Int(screen_x + (screen_w - bg_image.GetWidth()) / 2), Math.Int(screen_y + screen_h - bg_image.GetHeight()), -100);
+
 // ---- logo, glow and name
 logo_image = scaled(Image("logo.png"));
-logo_top = screen_h * 0.40 - logo_image.GetHeight() / 2;
+logo_top = screen_h * 0.36 - logo_image.GetHeight() / 2;
 logo = Sprite(logo_image);
 place(logo, logo_image, centre_x, logo_top);
 logo.SetZ(10);
@@ -41,7 +48,7 @@ glow.SetZ(5);
 glow.SetOpacity(0);
 
 name_image = scaled(Image("wordmark.png"));
-name_top = logo_top + logo_image.GetHeight() + 30 * scale;
+name_top = logo_top + logo_image.GetHeight() + 22 * scale;
 name = Sprite(name_image);
 place(name, name_image, centre_x, name_top);
 name.SetZ(10);
@@ -49,16 +56,46 @@ name.SetOpacity(0);
 
 // ---- glass track with a gliding light
 track_image = scaled(Image("track.png"));
-track_top = name_top + name_image.GetHeight() + 56 * scale;
+track_top = name_top + name_image.GetHeight() + 52 * scale;
 track = Sprite(track_image);
 place(track, track_image, centre_x, track_top);
 track.SetZ(10);
 track.SetOpacity(0);
 
+progress_image = scaled(Image("progress.png"));
+progress_w = 0;
+fill = Sprite();
+fill.SetPosition(Math.Int(screen_x + centre_x - track_image.GetWidth() / 2), Math.Int(screen_y + track_top), 11);
+fill.SetOpacity(0);
+
+fun boot_progress_callback(duration, progress) {
+    local.w = Math.Int(progress_image.GetWidth() * progress);
+    if (local.w < progress_image.GetHeight()) local.w = progress_image.GetHeight();
+    if (local.w > progress_image.GetWidth()) local.w = progress_image.GetWidth();
+    if (local.w - global.progress_w > 1 || local.w < global.progress_w) {
+        global.progress_w = local.w;
+        fill.SetImage(progress_image.Scale(local.w, progress_image.GetHeight()));
+    }
+}
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+boot_progress_callback(0, 0);
+
+// ---- "Starting FendarOS…" (or shutting down / restarting / updating)
+mode = Plymouth.GetMode();
+status_file = "status-boot.png";
+if (mode == "shutdown") status_file = "status-shutdown.png";
+if (mode == "reboot") status_file = "status-reboot.png";
+if (mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade") status_file = "status-updates.png";
+status_image = scaled(Image(status_file));
+status_text = Sprite(status_image);
+place(status_text, status_image, centre_x, track_top + 26 * scale);
+status_text.SetZ(10);
+status_text.SetOpacity(0);
+
 shine_image = scaled(Image("shine.png"));
 shine = Sprite(shine_image);
 shine.SetY(Math.Int(screen_y + track_top));
-shine.SetZ(11);
+shine.SetZ(12);
 shine.SetOpacity(0);
 track_left = screen_x + centre_x - track_image.GetWidth() / 2;
 travel = track_image.GetWidth() - shine_image.GetWidth();
@@ -84,6 +121,8 @@ fun refresh_callback() {
 
     if (global.status == "normal") {
         track.SetOpacity(local.ease);
+        status_text.SetOpacity(local.ease * 0.9);
+        if (global.mode == "boot" || global.mode == "resume") fill.SetOpacity(local.ease);
         // light glides left -> right every 1.8 s, fading at both ends
         local.cycle = global.frame / 90;
         local.pos = local.cycle - Math.Int(local.cycle);
@@ -93,6 +132,8 @@ fun refresh_callback() {
     } else {
         track.SetOpacity(0);
         shine.SetOpacity(0);
+        fill.SetOpacity(0);
+        status_text.SetOpacity(0);
     }
 }
 Plymouth.SetRefreshFunction(refresh_callback);
@@ -190,6 +231,6 @@ Plymouth.SetDisplayNormalFunction(display_normal_callback);
 fun message_callback(text) {
     local.img = Image.Text(text, 0.80, 0.85, 1.0, 0.9, "Sans 12");
     message.SetImage(img);
-    message.SetPosition(Math.Int(screen_x + centre_x - img.GetWidth() / 2), Math.Int(screen_y + screen_h * 0.90), 20);
+    message.SetPosition(Math.Int(screen_x + centre_x - img.GetWidth() / 2), Math.Int(screen_y + screen_h * 0.94), 20);
 }
 Plymouth.SetMessageFunction(message_callback);

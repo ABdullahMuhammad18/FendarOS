@@ -31,7 +31,10 @@ free_gb=$(( $(df --output=avail -k "$ROOT" | tail -1) / 1024 / 1024 ))
 (( free_gb >= 25 )) || echo "Warning: only ${free_gb} GB free; the build needs about 30 GB." >&2
 
 echo "==> Preparing build directory"
-if [[ -d "$BUILD" ]]; then (cd "$BUILD" && lb clean --purge >/dev/null 2>&1 || true); rm -rf "$BUILD"; fi
+if [[ -d "$BUILD" ]]; then
+    (cd "$BUILD" && { lb clean --purge >/dev/null 2>&1 || true; })
+    rm -rf "$BUILD"
+fi
 mkdir -p "$BUILD" "$OUT"
 cp -a "$ROOT/iso/." "$BUILD/"
 payload="$BUILD/config/includes.chroot_after_packages/usr/lib/fendaros"

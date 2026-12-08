@@ -1,7 +1,7 @@
 # FendarOS boot menu (GRUB 2 theme)
 title-text: ""
 desktop-image: "background.png"
-desktop-color: "#05070f"
+desktop-color: "#07060f"
 terminal-font: "Inter Regular 18"
 
 + boot_menu {
@@ -11,7 +11,7 @@ terminal-font: "Inter Regular 18"
     height = 27%
     item_font = "Inter Regular 20"
     selected_item_font = "Inter Medium Regular 20"
-    item_color = "#c3cdf0"
+    item_color = "#cfc6f0"
     selected_item_color = "#ffffff"
     item_height = 40
     item_padding = 14
@@ -31,7 +31,7 @@ terminal-font: "Inter Regular 18"
     width = 100%
     align = "center"
     font = "Inter Regular 16"
-    color = "#8fa4d8"
+    color = "#a99bd8"
 }
 
 + label {
@@ -41,5 +41,5 @@ terminal-font: "Inter Regular 18"
     width = 100%
     align = "center"
     font = "Inter Regular 16"
-    color = "#6f80b0"
+    color = "#7e72a8"
 }

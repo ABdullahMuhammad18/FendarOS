@@ -49,6 +49,9 @@ echo "Files every part of the system expects"
 need=(
   fendaros/files/usr/share/plymouth/themes/fendaros/fendaros.plymouth
   fendaros/files/usr/share/plymouth/themes/fendaros/fendaros.script
+  fendaros/files/usr/share/plymouth/themes/fendaros/background.png
+  fendaros/files/usr/share/fendaros/mark.svg
+  fendaros/files/usr/share/plasma/look-and-feel/org.fendaros.desktop/contents/splash/images/background.jpg
   fendaros/files/usr/share/fendaros/grub/theme.txt
   fendaros/files/usr/share/fendaros/grub/background.png
   fendaros/files/usr/share/fendaros/login-background.jpg
@@ -89,9 +92,10 @@ if node tests/layout-test.js >/dev/null && node tests/layout-test.js --live >/de
 
 if python3 -c "import PySide6" 2>/dev/null; then
     echo "QML"
-    if python3 tests/render_qml.py fendaros/files/usr/share/plasma/look-and-feel/org.fendaros.desktop/contents/splash/Splash.qml /tmp/fendaros-splash.png 1280 720 stage=3 --wait 1200 >/dev/null 2>&1; then
+    if python3 tests/render_qml.py fendaros/files/usr/share/plasma/look-and-feel/org.fendaros.desktop/contents/splash/Splash.qml /tmp/fendaros-splash.png 1280 720 stage=3 --wait 1200 >/tmp/fendaros-qml.log 2>&1; then
         pass "login splash renders without warnings"
     else
+        cat /tmp/fendaros-qml.log
         bad "Splash.qml"
     fi
 fi

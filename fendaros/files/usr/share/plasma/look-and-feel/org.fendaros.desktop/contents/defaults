@@ -3,6 +3,7 @@ cursorTheme=breeze_cursors
 
 [kdeglobals][General]
 ColorScheme=MacTahoeDark
+AccentColor=139,92,246
 
 [kdeglobals][Icons]
 Theme=Papirus-Dark

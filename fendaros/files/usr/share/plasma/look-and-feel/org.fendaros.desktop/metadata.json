@@ -7,7 +7,7 @@
             }
         ],
         "Category": "",
-        "Description": "FendarOS Glass: frosted panels, a floating dock and traffic-light window buttons",
+        "Description": "FendarOS: violet glass panels, a floating dock and traffic-light window buttons",
         "EnabledByDefault": true,
         "Id": "org.fendaros.desktop",
         "License": "GPL-3.0-or-later",

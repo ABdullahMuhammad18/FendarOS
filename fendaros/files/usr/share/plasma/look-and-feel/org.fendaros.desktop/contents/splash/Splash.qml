@@ -1,5 +1,5 @@
 // FendarOS splash: shown between the login screen and the desktop.
-// Plain QtQuick only, so it works with any Plasma 6 release.
+// Same scene as the boot animation. Plain QtQuick only, so it works with any Plasma 6 release.
 import QtQuick
 
 Rectangle {
@@ -10,9 +10,14 @@ Rectangle {
     readonly property real progress: Math.min(1, Math.max(0.08, stage / 6))
     readonly property real unit: Math.min(width, height) / 1080
 
-    gradient: Gradient {
-        GradientStop { position: 0.0; color: "#050714" }
-        GradientStop { position: 1.0; color: "#0b1236" }
+    color: "#07060f"
+
+    Image {
+        anchors.fill: parent
+        source: "images/background.jpg"
+        fillMode: Image.PreserveAspectCrop
+        verticalAlignment: Image.AlignBottom
+        smooth: true
     }
 
     Item {
@@ -39,12 +44,12 @@ Rectangle {
         Image {
             id: logo
             source: "images/logo.png"
-            width: Math.round(150 * root.unit)
+            width: Math.round(170 * root.unit)
             height: width
             sourceSize.width: 384
             sourceSize.height: 384
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round(parent.height * 0.40 - height / 2)
+            y: Math.round(parent.height * 0.36 - height / 2)
             smooth: true
             mipmap: true
         }
@@ -52,10 +57,10 @@ Rectangle {
         Image {
             id: wordmark
             source: "images/wordmark.png"
-            height: Math.round(40 * root.unit)
+            height: Math.round(42 * root.unit)
             fillMode: Image.PreserveAspectFit
             anchors.top: logo.bottom
-            anchors.topMargin: Math.round(30 * root.unit)
+            anchors.topMargin: Math.round(22 * root.unit)
             anchors.horizontalCenter: parent.horizontalCenter
             smooth: true
             mipmap: true
@@ -63,12 +68,12 @@ Rectangle {
 
         Rectangle {
             id: track
-            width: Math.round(240 * root.unit)
+            width: Math.round(260 * root.unit)
             height: Math.max(3, Math.round(5 * root.unit))
             radius: height / 2
             color: "#26ffffff"
             anchors.top: wordmark.bottom
-            anchors.topMargin: Math.round(56 * root.unit)
+            anchors.topMargin: Math.round(52 * root.unit)
             anchors.horizontalCenter: parent.horizontalCenter
             clip: true
 
@@ -79,13 +84,25 @@ Rectangle {
                 width: parent.width * root.progress
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "#2f7bff" }
-                    GradientStop { position: 1.0; color: "#22d8e6" }
+                    GradientStop { position: 0.0; color: "#7c4dff" }
+                    GradientStop { position: 1.0; color: "#baa0ff" }
                 }
                 Behavior on width {
                     NumberAnimation { duration: 700; easing.type: Easing.OutCubic }
                 }
             }
+        }
+        Image {
+            id: statusText
+            source: "images/status.png"
+            height: Math.round(17 * root.unit)
+            fillMode: Image.PreserveAspectFit
+            anchors.top: track.bottom
+            anchors.topMargin: Math.round(22 * root.unit)
+            anchors.horizontalCenter: parent.horizontalCenter
+            opacity: 0.9
+            smooth: true
+            mipmap: true
         }
     }
 

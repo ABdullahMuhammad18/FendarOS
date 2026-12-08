@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- FendarOS mark: two chrome blades forming an F; the lower blade ends in violet. -->
+  <defs>
+    <linearGradient id="chromeA" x1="0.15" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.38" stop-color="#ECEBF5"/>
+      <stop offset="0.62" stop-color="#ABA8C6"/>
+      <stop offset="0.82" stop-color="#E2E0EE"/>
+      <stop offset="1" stop-color="#C7C2DE"/>
+    </linearGradient>
+    <linearGradient id="chromeB" x1="0.95" y1="0.1" x2="0.05" y2="0.95">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.35" stop-color="#DDDAEE"/>
+      <stop offset="0.62" stop-color="#A38DF2"/>
+      <stop offset="1" stop-color="#6D3DF5"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-18 -26)">
+    <path d="M118 318 C140 220 190 132 300 120 L452 112 C446 140 425 170 395 178 L292 182 C220 186 168 230 118 318 Z" fill="url(#chromeA)"/>
+    <path d="M96 452 C120 360 170 272 262 262 L392 256 C386 282 366 306 338 312 L262 316 C196 322 140 372 96 452 Z" fill="url(#chromeB)"/>
+    <path d="M150 230 C180 165 225 128 300 122 L448 114" fill="none" stroke="url(#edge)" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -64,6 +64,7 @@ plasma-apply-cursortheme breeze_cursors >/dev/null 2>&1 || true
 "$KW" --file kdeglobals --group KDE --key widgetStyle "$STYLE"
 "$KW" --file kdeglobals --group Icons --key Theme "$ICONS"
 "$KW" --file kdeglobals --group KDE --key LookAndFeelPackage "$LNF"
+"$KW" --file kdeglobals --group General --key AccentColor "139,92,246"
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key library org.kde.kwin.aurorae
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key theme "$DECO"
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft XIA

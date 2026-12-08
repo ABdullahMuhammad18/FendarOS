@@ -18,7 +18,10 @@ problems = []
 
 
 def handler(mode, ctx, msg):
-    if mode in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg):
+    # Only problems in the QML itself count (they always name the file);
+    # platform chatter from the headless test machine does not.
+    if mode in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg) and (
+            "file:" in msg or ".qml" in msg or "Error" in msg):
         problems.append(msg)
     print(f"[qt] {msg}", file=sys.stderr)
 

@@ -1,6 +1,8 @@
 # FendarOS
 
-A Debian 13 based operating system with a glass-smooth KDE Plasma desktop, Windows app support, Windows Hello-style face unlock, security on by default, and sealed virtual machines for running Windows or any other OS.
+**A modern Linux experience.** FendarOS is a Debian 13 based operating system with a glass-smooth KDE Plasma desktop, Windows app support, Windows Hello-style face unlock, security on by default, and sealed virtual machines for running Windows or any other OS.
+
+![FendarOS](docs/screens/brand.png)
 
 ![Boot menu](docs/screens/boot-menu.png)
 
@@ -14,8 +16,8 @@ A Debian 13 based operating system with a glass-smooth KDE Plasma desktop, Windo
 
 | | |
 | --- | --- |
-| **Desktop** | KDE Plasma 6 on Wayland. A slim glass top bar (menu, app menu, tray, clock) and a floating, centred dock with the app launcher. Frosted blur behind panels, menus and apps, red/yellow/green window buttons on the left, a "genie" minimise animation and quick animations. Dark and light looks. |
-| **Start-up** | Themed boot menu, animated boot screen (with a matching disk-encryption prompt), FendarOS login screen and splash. |
+| **Desktop** | KDE Plasma 6 on Wayland, in FendarOS violet on near-black. A slim glass top bar (menu, app menu, tray, clock) and a floating, centred dock with the app launcher. Frosted blur behind panels, menus and apps, red/yellow/green window buttons on the left, a "genie" minimise animation and quick animations. Dark and light looks. |
+| **Start-up** | Themed boot menu; animated boot screen with the chrome F, a filling violet bar and a mountain night scene (with a matching disk-encryption prompt); FendarOS login screen and splash. |
 | **Windows apps** | Wine (64- and 32-bit): double-click an `.exe` or `.msi` to run it. Bottles (one click in FendarOS Welcome) keeps each Windows app in its own sealed "bottle". |
 | **Face unlock** | Howdy with your laptop's Windows Hello infrared camera: sign in, unlock the screen and approve admin prompts by looking at the camera. Includes the IR-light helper many cameras need on Linux. |
 | **Security** | Firewall on (everything incoming blocked), AppArmor, hardened kernel and network settings, automatic security updates, firmware updates, Wi-Fi address privacy, optional full-disk encryption in the installer, Secure Boot support through Debian's signed boot loader. |
@@ -86,7 +88,7 @@ To build locally on Debian 13 (about 30 GB free disk space, 1 to 2 hours): `sudo
 | `fendaros/files/` | Files copied onto the system: theme, boot screen, login screen, settings, tools. |
 | `fendaros/calamares/` | Installer branding, steps and slideshow. |
 | `iso/` | live-build configuration for the ISO. |
-| `art/` | Logo source and the script that renders every image (`python3 art/generate.py`). |
+| `art/` | Logo sources (`logo.svg` app icon, `mark.svg` bare F) and the script that renders every image (`python3 art/generate.py`). |
 | `tests/` | Checks used locally and in CI. |
 
 ## Credits
