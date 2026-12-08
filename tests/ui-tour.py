@@ -153,12 +153,12 @@ def key(combo, hold=None):
 counter = [0]
 
 
-def sh(cmd, timeout=60, wait=0.0):
+def sh(cmd, timeout=60, wait=0.0, sep="; "):
     """Run a shell command in the serial login shell and wait until it returns."""
     counter[0] += 1
     marker = f"@@DONE{counter[0]}@@"
     start = len(output())
-    send(f"{cmd}; echo {marker[:2]}''{marker[2:]}\n")
+    send(f"{cmd}{sep}echo {marker[:2]}''{marker[2:]}\n")
     if not wait_for(re.escape(marker), timeout, start):
         say(f"  (timeout: {cmd[:60]})")
     if wait:
@@ -166,7 +166,8 @@ def sh(cmd, timeout=60, wait=0.0):
 
 
 def bg(cmd, wait):
-    sh(f"( {cmd} ) >/dev/null 2>&1 &", 10, wait)
+    """Start a program in the background (the "&" already ends the command)."""
+    sh(f"( {cmd} ) >/dev/null 2>&1 &", 10, wait, sep=" ")
 
 
 # ---------------------------------------------------------------- boot
@@ -283,18 +284,6 @@ shot("17-files-light", "Files in the light look")
 sh(closeall, 15, 1)
 sh("fendaros-apply-theme --dark", 30, 6)
 
-# ---------------------------------------------------------------- dock launcher icon experiment
-say("==> Dock launcher icon (experiment)")
-script = ("var ps = panels(); for (var i = 0; i < ps.length; ++i) { var ws = ps[i].widgets(); "
-          "for (var j = 0; j < ws.length; ++j) { var w = ws[j]; if (w.type == \"org.kde.plasma.kickerdash\") { "
-          "w.currentConfigGroup = [\"General\"]; w.writeConfig(\"useCustomButtonImage\", true); "
-          "w.writeConfig(\"customButtonImage\", \"file:///usr/share/fendaros/logo.svg\"); "
-          "w.writeConfig(\"icon\", \"/usr/share/fendaros/logo.svg\"); w.reloadConfig(); print(\"set \" + w.id); } } }")
-sh("dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
-   f"string:'{script}'", 20, 3)
-shot("18-dock-icon-after-fix", "Dock after setting the launcher's custom image at runtime")
-sh("grep -n -A14 'plugin=org.kde.plasma.kickerdash' ~/.config/plasma-org.kde.plasma.desktop-appletsrc")
-
 # ---------------------------------------------------------------- installer
 say("==> Installer")
 # root needs the absolute Wayland socket path (its own runtime directory differs)
@@ -314,17 +303,19 @@ sh("sudo pkill -f calamares; true", 15, 2)
 
 # ---------------------------------------------------------------- lock and login
 say("==> Lock and login screens")
-sh("loginctl lock-sessions", 15, 5)
+sh("dbus-send --session --type=method_call --dest=org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver.Lock", 15, 5)
 shot("25-lock-screen", "Lock screen")
-key("ret")
+key("spc")
 time.sleep(2.5)
 shot("26-lock-screen-password", "Lock screen: password (press Enter, or look at the camera)")
-sh("loginctl unlock-sessions", 15, 3)
-bg("dbus-send --session --dest=org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptLogout", 4)
+for k in ["l", "i", "v", "e", "ret"]:    # the live session's password
+    key(k)
+time.sleep(4)
+bg("dbus-send --session --type=method_call --dest=org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptLogout", 4)
 shot("27-logout", "Log out / restart / shut down")
 key("esc")
 time.sleep(1)
-sh("dbus-send --session --dest=org.kde.Shutdown /Shutdown org.kde.Shutdown.logout", 15, 14)
+sh("dbus-send --session --type=method_call --dest=org.kde.Shutdown /Shutdown org.kde.Shutdown.logout", 15, 14)
 shot("28-login-screen", "Login screen")
 
 # ---------------------------------------------------------------- done
