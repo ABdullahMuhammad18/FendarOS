@@ -25,6 +25,8 @@ _launch=Ctrl+Shift+Esc\tCtrl+Esc
 _launch=Meta+S\tMeta+R\tAlt+Space\tAlt+F2\tSearch
 
 [services][org.kde.spectacle.desktop]
+_launch=Print
 RectangularRegionScreenShot=Meta+Shift+S\tMeta+Shift+Print
 FullScreenScreenShot=Meta+Print\tShift+Print
-_launch=Print
+ActiveWindowScreenShot=Alt+Print
+RecordRegion=Meta+Shift+R

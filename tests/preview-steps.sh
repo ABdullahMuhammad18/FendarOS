@@ -9,6 +9,8 @@ title() { echo "$1: $(xdotool getactivewindow getwindowname 2>/dev/null)" | tee 
 step() { echo; echo "==> $*"; }
 
 echo "LANGUAGE=$LANGUAGE" | tee "$OUT/env.txt"
+: > "$OUT/titles.txt"
+kbuildsycoca6 > "$OUT/sycoca.log" 2>&1 || true
 fendaros-apply-theme --once > "$OUT/apply-theme.log" 2>&1 || true
 
 kwin_x11 --replace > "$OUT/kwin.log" 2>&1 &
@@ -79,7 +81,6 @@ shot 15-win-e
 pkill -f dolphin; sleep 1
 
 step "Apps and their window titles"
-: > "$OUT/titles.txt"
 for app in "dolphin --new-window $HOME" konsole systemsettings kinfocenter kwrite "plasma-discover"; do
     name="${app%% *}"
     $app > "$OUT/app-$name.log" 2>&1 &
