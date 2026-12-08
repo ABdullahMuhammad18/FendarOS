@@ -74,7 +74,7 @@ jobs:
             dpkg-divert --list /usr/lib/os-release | grep -q os-release.debian
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall base-files >/dev/null && grep -q "^NAME=\"FendarOS\"" /usr/lib/os-release   # survives updates
             # FendarOS lock screen (Plasma original kept aside) and login screen
-            dpkg-divert --list | grep -q "LockScreenUi.qml.debian"
+            dpkg-divert --list "*LockScreenUi.qml" | grep -q "LockScreenUi.qml.debian"
             grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
             test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/BigClock.qml
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
