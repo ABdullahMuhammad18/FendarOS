@@ -39,6 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sudo chown -R "$(id -u)" preview
+          find preview -type f -size 0 -delete
           ls -la preview
           gh release delete preview --yes --cleanup-tag 2>/dev/null || true
           gh release create preview preview/* --prerelease --target "$GITHUB_SHA" \

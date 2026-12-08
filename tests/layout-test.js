@@ -11,9 +11,11 @@ const file = path.join(__dirname, "..", "fendaros", "files", "usr", "share", "pl
 const live = process.argv.includes("--live");
 
 // Widgets that exist in Plasma 6 (plasma-desktop / plasma-workspace).
+const fallback = process.argv.includes("--no-fendaros-start");
 const known = new Set(["org.kde.plasma.kickoff", "org.kde.plasma.kickerdash", "org.kde.plasma.appmenu",
     "org.kde.plasma.panelspacer", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock",
     "org.kde.plasma.icontasks", "org.kde.plasma.marginsseparator", "org.kde.plasma.trash"]);
+if (!fallback) known.add("org.fendaros.launcher");
 
 class Widget {
     constructor(type) { this.type = type; this.config = {}; this.currentConfigGroup = []; }
@@ -51,20 +53,29 @@ const [top, dock] = panels;
 if (top.location !== "top") fail("first panel should be at the top");
 if (dock.location !== "bottom" || dock.lengthMode !== "fit" || dock.alignment !== "center") fail("dock should be bottom/fit/center");
 const types = (p) => p.widgets.map((w) => w.type);
-for (const t of ["org.kde.plasma.kickoff", "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock"])
+const startId = fallback ? "org.kde.plasma.kickoff" : "org.fendaros.launcher";
+const gridId = fallback ? "org.kde.plasma.kickerdash" : "org.fendaros.launcher";
+for (const t of [startId, "org.kde.plasma.systemtray", "org.kde.plasma.digitalclock"])
     if (!types(top).includes(t)) fail("top bar is missing " + t);
-for (const t of ["org.kde.plasma.kickerdash", "org.kde.plasma.icontasks"])
+for (const t of [gridId, "org.kde.plasma.icontasks"])
     if (!types(dock).includes(t)) fail("dock is missing " + t);
-const dash = dock.widgets.find((w) => w.type === "org.kde.plasma.kickerdash");
-if (dash.config["General/useCustomButtonImage"] !== true || !String(dash.config["General/customButtonImage"]).endsWith(".svg"))
-    fail("dock launcher must use the FendarOS logo as its custom button image");
-const menu = top.widgets.find((w) => w.type === "org.kde.plasma.kickoff");
+const dash = dock.widgets.find((w) => w.type === gridId);
+if (fallback) {
+    if (dash.config["General/useCustomButtonImage"] !== true || !String(dash.config["General/customButtonImage"]).endsWith(".svg"))
+        fail("dock launcher must use the FendarOS logo as its custom button image");
+} else {
+    if (dash.config["General/launchpad"] !== true) fail("dock launcher must open the full-screen app grid");
+    if (!String(dash.config["General/icon"]).endsWith(".svg")) fail("dock launcher must use the FendarOS logo");
+}
+if (dash.config["Shortcuts/global"] !== "Meta+A") fail("dock launcher must have Meta+A");
+const menu = top.widgets.find((w) => w.type === startId);
 if (!String(menu.config["General/icon"]).endsWith(".svg")) fail("top-bar menu must use the FendarOS logo");
+if (!fallback && menu.config["General/launchpad"] === true) fail("top-bar menu must be the start menu, not the app grid");
 const tasks = dock.widgets.find((w) => w.type === "org.kde.plasma.icontasks");
 const launchers = tasks.config["General/launchers"];
 if (!Array.isArray(launchers) || launchers.length < 5) fail("dock launchers missing");
 if (live !== launchers.includes("applications:calamares-install-debian.desktop")) fail("installer launcher wrong for live=" + live);
 if (desktop.wallpaperPlugin !== "org.kde.image") fail("wallpaper plugin not set");
 if (!String(desktop.config["Wallpaper/org.kde.image/General/Image"]).includes("FendarOS")) fail("wallpaper not FendarOS");
-console.log("layout OK (" + (live ? "live" : "installed") + "): top=" + types(top).length + " widgets, dock=" +
+console.log("layout OK (" + (live ? "live" : "installed") + (fallback ? ", Plasma launchers" : "") + "): top=" + types(top).length + " widgets, dock=" +
     types(dock).length + " widgets, launchers: " + launchers.join(", "));

@@ -248,7 +248,7 @@ install_mactahoe() {
 install_files() {
     step "Installing FendarOS files (look and feel, boot screen, login screen, tools)"
     cp -a --no-preserve=ownership "$FILES_DIR/." /
-    chmod 0755 /usr/local/bin/fendaros-* /usr/local/sbin/fendaros-*
+    chmod 0755 /usr/local/bin/fendaros-* /usr/local/sbin/fendaros-* /usr/local/lib/fendaros/welcome-basic
     # Light or dark default
     if [[ $VARIANT == light ]]; then
         sed -i -e 's/^ColorScheme=MacTahoeDark/ColorScheme=MacTahoeLight/' \

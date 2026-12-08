@@ -57,6 +57,18 @@ qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.activateLauncherMenu
 sleep 3
 shot 11-start-menu
 xdotool key Escape; sleep 1
+xdotool key super+a; sleep 3
+shot 12-app-grid
+xdotool key Escape; sleep 1
+xdotool key alt+F1; sleep 3
+shot 13-start-menu-alt-f1
+xdotool type --delay 80 "term"; sleep 3
+shot 14-start-menu-search
+xdotool key Escape; sleep 0.5; xdotool key Escape; sleep 1
+xdotool key super+e; sleep 7
+title "Win+E"
+shot 15-win-e
+pkill -f dolphin; sleep 1
 
 step "Apps and their window titles"
 : > "$OUT/titles.txt"
