@@ -66,16 +66,23 @@ PlasmoidItem {
     }
 
     //BEGIN models
-    Kicker.AppsModel {
-        id: appsModel
+    // Every app, A to Z (the "All Applications" list of Plasma's launcher model).
+    Kicker.RootModel {
+        id: rootModel
         appletInterface: launcher
         flat: true
         sorted: true
         showSeparators: false
-        showTopLevelItems: true
+        showTopLevelItems: false
+        showAllApps: true
+        showAllAppsCategorized: false
+        showRecentApps: false
+        showRecentDocs: false
+        showPowerSession: false
+        showFavoritesPlaceholder: false
         appNameFormat: 0
-        favoritesModel: favoritesModel
     }
+    readonly property var allApps: rootModel.count > 0 ? rootModel.modelForRow(0) : null
 
     Kicker.KAStatsFavoritesModel {
         id: favoritesModel
@@ -111,7 +118,7 @@ PlasmoidItem {
     }
     //END
 
-    readonly property alias apps: appsModel
+    readonly property var apps: allApps
     readonly property alias favorites: favoritesModel
     readonly property alias runner: runnerModel
     readonly property alias recent: recentModel

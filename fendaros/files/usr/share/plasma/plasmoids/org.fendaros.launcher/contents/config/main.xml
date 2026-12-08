@@ -14,7 +14,7 @@
         </entry>
         <entry name="favorites" type="StringList">
             <label>Apps pinned the first time the menu is used</label>
-            <default>preferred://browser,org.kde.dolphin.desktop,org.kde.konsole.desktop,systemsettings.desktop,org.kde.discover.desktop,org.kde.kwrite.desktop,org.kde.okular.desktop,org.kde.gwenview.desktop,org.kde.haruna.desktop,org.kde.kcalc.desktop,org.kde.spectacle.desktop,virt-manager.desktop,com.usebottles.bottles.desktop,fendaros-welcome.desktop</default>
+            <default>firefox-esr.desktop,org.kde.dolphin.desktop,org.kde.konsole.desktop,systemsettings.desktop,org.kde.discover.desktop,org.kde.kwrite.desktop,org.kde.okular.desktop,org.kde.gwenview.desktop,org.kde.haruna.desktop,org.kde.kcalc.desktop,org.kde.spectacle.desktop,virt-manager.desktop,com.usebottles.bottles.desktop,fendaros-welcome.desktop</default>
         </entry>
     </group>
 </kcfg>

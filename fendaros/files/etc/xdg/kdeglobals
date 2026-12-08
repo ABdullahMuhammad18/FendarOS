@@ -1,5 +1,6 @@
 # FendarOS defaults for every user (a user's own settings still win).
 [General]
+BrowserApplication=firefox-esr.desktop
 ColorScheme=MacTahoeDark
 AccentColor=139,92,246
 LastUsedCustomAccentColor=139,92,246

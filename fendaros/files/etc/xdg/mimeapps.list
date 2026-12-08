@@ -1,5 +1,9 @@
-# Windows programs open with Wine.
+# Windows programs open with Wine; web pages with the Web Browser (Firefox).
 [Default Applications]
+x-scheme-handler/http=firefox-esr.desktop
+x-scheme-handler/https=firefox-esr.desktop
+text/html=firefox-esr.desktop
+application/xhtml+xml=firefox-esr.desktop
 application/x-ms-dos-executable=fendaros-wine-run.desktop
 application/x-msdownload=fendaros-wine-run.desktop
 application/vnd.microsoft.portable-executable=fendaros-wine-run.desktop
