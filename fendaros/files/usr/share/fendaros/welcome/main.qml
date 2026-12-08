@@ -17,7 +17,7 @@ Kirigami.ApplicationWindow {
 
     required property var backend
 
-    title: "Welcome to FendarOS"
+    title: "Welcome"
     width: Kirigami.Units.gridUnit * 56
     height: Kirigami.Units.gridUnit * 37
     minimumWidth: Kirigami.Units.gridUnit * 46

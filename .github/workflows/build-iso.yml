@@ -88,6 +88,7 @@ jobs:
             test -f /usr/share/kwin/scripts/fendarosgestures/contents/ui/main.qml
             test -f /etc/pam.d/kde-fingerprint && test -L /etc/systemd/system/graphical.target.wants/fendaros-auth-hints.service
             python3 -c "import PyQt6.QtQuick" && test -f /usr/share/fendaros/welcome/main.qml
+            grep -q "BackgroundNormal=139,92,246" /usr/share/color-schemes/MacTahoeDark.colors   # FendarOS violet
             echo "setup OK"
           '
 

@@ -248,6 +248,13 @@ install_mactahoe() {
         sed -i 's/^defaultWallpaperTheme=.*/defaultWallpaperTheme=FendarOS/; s/^defaultFileSuffix=.*/defaultFileSuffix=.jpg/' "$rc"
     done
     [[ -d /usr/share/aurorae/themes/MacTahoe-Dark ]] || die "Theme install did not create the window decorations"
+    # FendarOS violet instead of the theme's blue for selections, focus and highlights.
+    local f
+    for f in /usr/share/color-schemes/MacTahoeDark.colors /usr/share/color-schemes/MacTahoeLight.colors; do
+        [[ -f "$f" ]] && sed -i -e 's/49,91,239/139,92,246/g' -e 's/79,127,239/167,139,250/g' -e 's/130,156,239/196,181,253/g' "$f"
+    done
+    find /usr/share/Kvantum -maxdepth 2 -path '*MacTahoe*' \( -name '*.svg' -o -name '*.kvconfig' \) -print0 2>/dev/null \
+        | xargs -0 -r sed -i -e 's/#315[bB][eE][fF]/#8b5cf6/g' -e 's/#[aA]0[bB]4[fF]8/#a78bfa/g' -e 's/#3484[eE]2/#8b5cf6/g'
     ok "Glass theme installed"
 }
 

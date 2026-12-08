@@ -206,7 +206,7 @@ def main():
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
     app = QApplication(sys.argv)
     app.setApplicationName("fendaros-welcome")
-    app.setApplicationDisplayName("Welcome")
+    app.setApplicationDisplayName("FendarOS")
     app.setDesktopFileName("fendaros-welcome")
     app.setWindowIcon(QIcon("/usr/share/fendaros/logo.svg"))
     engine = QQmlApplicationEngine()
