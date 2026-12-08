@@ -1,0 +1,55 @@
+name: UI screenshots
+
+# Boots the newest FendarOS release in a virtual machine and screenshots every
+# part of the UI. Results: the public "screenshots" pre-release.
+on:
+  workflow_run:
+    workflows: ["Build FendarOS"]
+    types: [completed]
+  push:
+    branches: [ui-tour]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ui-tour
+  cancel-in-progress: true
+
+jobs:
+  tour:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the newest FendarOS ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
+          echo "Using $tag"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          gh release download "$tag" --pattern 'FendarOS-*.iso*' --dir iso
+          if ls iso/*.part* >/dev/null 2>&1; then cat $(ls iso/*.part* | sort) > fendaros.iso; else mv iso/*.iso fendaros.iso; fi
+          rm -rf iso
+          ls -lh fendaros.iso
+      - name: Tools and KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils xorriso >/dev/null
+          pip install --quiet pillow
+      - name: Take the screenshots
+        run: python3 tests/ui-tour.py fendaros.iso screenshots
+      - name: Publish them (public "screenshots" pre-release)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete screenshots --yes --cleanup-tag 2>/dev/null || true
+          gh release create screenshots screenshots/* --prerelease --target "$GITHUB_SHA" \
+            --title "FendarOS screenshots ($TAG)" \
+            --notes "Every part of the FendarOS UI, captured automatically from $TAG running in a virtual machine. See index.md for what each picture shows."

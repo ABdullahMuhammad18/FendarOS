@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""Boot the FendarOS ISO in a virtual machine and screenshot every part of the UI.
+
+    tests/ui-tour.py FendarOS.iso screenshots/
+
+Drives the live session through the VM's serial console (logged in as the live
+user) and the QEMU monitor (keyboard shortcuts, screenshots). Needs KVM,
+qemu-system-x86, xorriso, qemu-img and Pillow.
+"""
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from PIL import Image
+
+ISO = os.path.abspath(sys.argv[1])
+OUT = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else "screenshots")
+os.makedirs(OUT, exist_ok=True)
+T = tempfile.mkdtemp()
+SERIAL, MON = os.path.join(T, "serial.sock"), os.path.join(T, "mon.sock")
+log = open(os.path.join(OUT, "tour-serial.log"), "w", errors="replace")
+buf = []
+lock = threading.Lock()
+shots = []
+
+
+def say(msg):
+    print(msg, flush=True)
+
+
+def iso_path(pattern):
+    out = subprocess.run(["xorriso", "-indev", ISO, "-find", "/live", "-type", "f", "-name", pattern],
+                         capture_output=True, text=True).stdout
+    paths = [p.strip("'") for p in out.split() if p.startswith("'/live")]
+    if not paths:
+        sys.exit(f"no {pattern} in the ISO")
+    return paths[0]
+
+
+kernel, initrd = iso_path("vmlinuz*"), iso_path("initrd.img*")
+subprocess.run(["xorriso", "-osirrox", "on", "-indev", ISO, "-extract", kernel, f"{T}/vmlinuz",
+                "-extract", initrd, f"{T}/initrd"], check=True, capture_output=True)
+subprocess.run(["qemu-img", "create", "-f", "qcow2", f"{T}/disk.qcow2", "64G"], check=True, capture_output=True)
+
+accel = ["-machine", "q35,accel=kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-machine", "q35"]
+qemu = subprocess.Popen(
+    ["qemu-system-x86_64", *accel, "-m", "6144", "-smp", "4",
+     "-cdrom", ISO, "-drive", f"file={T}/disk.qcow2,if=virtio",
+     "-kernel", f"{T}/vmlinuz", "-initrd", f"{T}/initrd",
+     "-append", "boot=live components quiet splash hostname=fendaros username=user "
+                "console=tty0 console=ttyS0,115200",
+     "-vga", "none", "-device", "virtio-vga,xres=1920,yres=1080",
+     "-display", "none", "-serial", f"unix:{SERIAL},server,nowait",
+     "-monitor", f"unix:{MON},server,nowait", "-nic", "user,model=virtio-net-pci"])
+
+
+def connect(path):
+    for _ in range(100):
+        try:
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(path)
+            return s
+        except OSError:
+            time.sleep(0.1)
+    sys.exit(f"cannot connect to {path}")
+
+
+ser = connect(SERIAL)
+
+
+def reader():
+    while True:
+        try:
+            data = ser.recv(4096)
+        except OSError:
+            return
+        if not data:
+            return
+        text = data.decode("utf-8", "replace")
+        log.write(text)
+        log.flush()
+        with lock:
+            buf.append(text)
+
+
+threading.Thread(target=reader, daemon=True).start()
+
+
+def output():
+    with lock:
+        return "".join(buf)
+
+
+def wait_for(pattern, timeout, start=0):
+    end = time.time() + timeout
+    rx = re.compile(pattern)
+    while time.time() < end:
+        m = rx.search(re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", output()[start:]))
+        if m:
+            return m
+        time.sleep(0.5)
+    return None
+
+
+def send(text):
+    ser.sendall(text.encode())
+
+
+def monitor(cmd):
+    s = connect(MON)
+    s.settimeout(3)
+    try:
+        s.recv(4096)
+    except OSError:
+        pass
+    s.sendall((cmd + "\n").encode())
+    time.sleep(0.6)
+    try:
+        s.recv(65536)
+    except OSError:
+        pass
+    s.close()
+
+
+def shot(name, title):
+    ppm = os.path.join(T, name + ".ppm")
+    if os.path.exists(ppm):
+        os.unlink(ppm)
+    monitor(f"screendump {ppm}")
+    for _ in range(20):
+        if os.path.exists(ppm) and os.path.getsize(ppm) > 1000:
+            break
+        time.sleep(0.25)
+    time.sleep(0.5)
+    try:
+        Image.open(ppm).convert("RGB").save(os.path.join(OUT, name + ".png"), optimize=True)
+        shots.append((name, title))
+        say(f"  screenshot {name}: {title}")
+    except Exception as e:  # keep going: one missing picture is not worth stopping the tour
+        say(f"  screenshot {name} failed: {e}")
+
+
+def key(combo, hold=None):
+    monitor(f"sendkey {combo}" + (f" {hold}" if hold else ""))
+    time.sleep(0.3)
+
+
+counter = [0]
+
+
+def sh(cmd, timeout=60, wait=0.0):
+    """Run a shell command in the serial login shell and wait until it returns."""
+    counter[0] += 1
+    marker = f"@@DONE{counter[0]}@@"
+    start = len(output())
+    send(f"{cmd}; echo {marker[:2]}''{marker[2:]}\n")
+    if not wait_for(re.escape(marker), timeout, start):
+        say(f"  (timeout: {cmd[:60]})")
+    if wait:
+        time.sleep(wait)
+
+
+def bg(cmd, wait):
+    sh(f"( {cmd} ) >/dev/null 2>&1 &", 10, wait)
+
+
+# ---------------------------------------------------------------- boot
+say("==> Booting the live ISO")
+t0 = time.time()
+n = 0
+while time.time() - t0 < 50:
+    time.sleep(2.5)
+    n += 1
+    shot(f"00-boot-{n:02d}", f"Boot, {time.time() - t0:.0f} s after power-on")
+    if wait_for(r"login:", 0):
+        break
+if not wait_for(r"login:", 300):
+    say("FAIL: no login prompt on the serial console")
+    shot("99-failed", "Failure")
+    qemu.kill()
+    sys.exit(1)
+say(f"  booted in {time.time() - t0:.0f} s; letting the desktop settle")
+time.sleep(45)
+
+# ---------------------------------------------------------------- serial login
+send("\n")
+wait_for(r"login:", 20)
+send("user\n")
+if wait_for(r"[Pp]assword:", 20):
+    send("live\n")
+wait_for(r"\$ $|\$ ", 30)
+sh("stty cols 220; export PS1='SH$ '")
+sh("export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus "
+   "QT_QPA_PLATFORM=wayland DISPLAY=:0; "
+   "export WAYLAND_DISPLAY=$(basename $(ls -d $XDG_RUNTIME_DIR/wayland-* | grep -v lock | head -1)); "
+   "echo wayland=$WAYLAND_DISPLAY")
+sh("id; uname -r; plasmashell --version; kwin_wayland --version")
+
+closeall = "pkill -f 'dolphin|konsole|systemsettings|kinfocenter|firefox|plasma-discover|virt-manager|kdialog|fendaros-welcome' ; true"
+
+# ---------------------------------------------------------------- desktop
+say("==> Desktop")
+shot("01-desktop-dark", "The desktop (dark): glass top bar and floating dock")
+sh("echo '---- dock launcher config ----'; grep -n -A14 'plugin=org.kde.plasma.kickerdash' ~/.config/plasma-org.kde.plasma.desktop-appletsrc; "
+   "echo '---- top menu config ----'; grep -n -A10 'plugin=org.kde.plasma.kickoff' ~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+
+key("alt-f1")
+time.sleep(2.5)
+shot("02-start-menu", "Start menu (top-left FendarOS logo, Alt+F1)")
+key("esc")
+time.sleep(1)
+key("meta_l-a")
+time.sleep(3)
+shot("03-app-dashboard", "App launcher from the dock (fullscreen, Meta+A)")
+key("esc")
+time.sleep(1.5)
+
+# ---------------------------------------------------------------- apps
+say("==> Apps")
+bg("dolphin --new-window ~", 6)
+shot("04-files", "Files (Dolphin): glass sidebar, traffic-light buttons")
+sh(closeall, 15, 1.5)
+bg("konsole --separate -e btop", 6)
+shot("05-terminal", "Terminal (Konsole) with the glass FendarOS profile, running btop")
+sh(closeall, 15, 1.5)
+bg("systemsettings", 8)
+shot("06-settings", "System Settings")
+sh(closeall, 15, 1.5)
+bg("kinfocenter kcm_about-distro", 7)
+shot("07-about", "About this system")
+sh(closeall, 15, 1.5)
+bg("firefox-esr https://www.debian.org", 14)
+shot("08-browser", "Firefox")
+sh(closeall, 15, 2)
+bg("plasma-discover", 14)
+shot("09-app-store", "Discover: apps, Flatpaks and updates")
+sh(closeall, 15, 1.5)
+bg("virt-manager", 8)
+shot("10-virtual-machines", "Virtual Machine Manager (Windows 11 or any OS, isolated)")
+sh(closeall, 15, 1.5)
+
+# ---------------------------------------------------------------- FendarOS tools
+say("==> FendarOS Welcome")
+bg("fendaros-welcome", 4)
+shot("11-welcome", "FendarOS Welcome")
+for _ in range(5):
+    key("down")
+key("ret")
+time.sleep(2.5)
+shot("12-welcome-about", "FendarOS Welcome: what's in FendarOS")
+key("ret")
+sh(closeall, 15, 1.5)
+
+# ---------------------------------------------------------------- window management
+say("==> Window management")
+bg("dolphin --new-window ~", 4)
+bg("konsole --separate", 3)
+bg("kwrite", 4)
+key("meta_l-w")
+time.sleep(3)
+shot("13-overview", "Overview of open windows (Meta+W)")
+key("esc")
+time.sleep(1.5)
+monitor("sendkey alt-tab 4000")
+time.sleep(1.2)
+shot("14-window-switcher", "Window switcher (Alt+Tab)")
+time.sleep(3)
+bg("kdialog --title FendarOS --passivepopup 'Notifications look like this.' 8", 2)
+shot("15-notification", "A notification")
+sh(closeall + "; pkill kwrite; true", 15, 1.5)
+
+# ---------------------------------------------------------------- light look
+say("==> Light look")
+sh("fendaros-apply-theme --light", 30, 6)
+shot("16-desktop-light", "The desktop in the light look")
+bg("dolphin --new-window ~", 6)
+shot("17-files-light", "Files in the light look")
+sh(closeall, 15, 1)
+sh("fendaros-apply-theme --dark", 30, 6)
+
+# ---------------------------------------------------------------- dock launcher icon experiment
+say("==> Dock launcher icon (experiment)")
+script = ("var ps = panels(); for (var i = 0; i < ps.length; ++i) { var ws = ps[i].widgets(); "
+          "for (var j = 0; j < ws.length; ++j) { var w = ws[j]; if (w.type == \"org.kde.plasma.kickerdash\") { "
+          "w.currentConfigGroup = [\"General\"]; w.writeConfig(\"useCustomButtonImage\", true); "
+          "w.writeConfig(\"customButtonImage\", \"file:///usr/share/fendaros/logo.svg\"); "
+          "w.writeConfig(\"icon\", \"/usr/share/fendaros/logo.svg\"); w.reloadConfig(); print(\"set \" + w.id); } } }")
+sh("dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+   f"string:'{script}'", 20, 3)
+shot("18-dock-icon-after-fix", "Dock after setting the launcher's custom image at runtime")
+sh("grep -n -A14 'plugin=org.kde.plasma.kickerdash' ~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+
+# ---------------------------------------------------------------- installer
+say("==> Installer")
+# root needs the absolute Wayland socket path (its own runtime directory differs)
+bg("sudo -E env WAYLAND_DISPLAY=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY calamares", 15)
+shot("20-installer-welcome", "Installer: welcome")
+for i, (name, title) in enumerate([("21-installer-location", "Installer: location"),
+                                     ("22-installer-keyboard", "Installer: keyboard"),
+                                     ("23-installer-disk", "Installer: disk (erase, alongside Windows, encrypt)"),
+                                     ("24-installer-user", "Installer: your account")]):
+    key("alt-n")
+    time.sleep(4)
+    if name == "23-installer-disk":
+        key("alt-e")       # "Erase disk", so Next works on the empty virtual disk
+        time.sleep(2)
+    shot(name, title)
+sh("sudo pkill -f calamares; true", 15, 2)
+
+# ---------------------------------------------------------------- lock and login
+say("==> Lock and login screens")
+sh("loginctl lock-sessions", 15, 5)
+shot("25-lock-screen", "Lock screen")
+key("ret")
+time.sleep(2.5)
+shot("26-lock-screen-password", "Lock screen: password (press Enter, or look at the camera)")
+sh("loginctl unlock-sessions", 15, 3)
+bg("dbus-send --session --dest=org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptLogout", 4)
+shot("27-logout", "Log out / restart / shut down")
+key("esc")
+time.sleep(1)
+sh("dbus-send --session --dest=org.kde.Shutdown /Shutdown org.kde.Shutdown.logout", 15, 14)
+shot("28-login-screen", "Login screen")
+
+# ---------------------------------------------------------------- done
+qemu.kill()
+with open(os.path.join(OUT, "index.md"), "w") as f:
+    f.write("# FendarOS screenshots\n\n")
+    for name, title in shots:
+        f.write(f"- `{name}.png`: {title}\n")
+say(f"==> {len(shots)} screenshots in {OUT}")
