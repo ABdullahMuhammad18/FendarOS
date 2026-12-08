@@ -117,6 +117,16 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sudo apt-get install -y -qq qemu-system-x86 ovmf imagemagick >/dev/null
           tests/boot-test.sh output/*.iso boot-test
+      - name: Publish boot test results for diagnosis (public "ci-diagnostics" pre-release)
+        if: always() && github.event_name != 'pull_request' && hashFiles('boot-test/*') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ci-diagnostics --yes --cleanup-tag 2>/dev/null || true
+          gh release create ci-diagnostics boot-test/* --prerelease --target "$GITHUB_SHA" \
+            --title "CI diagnostics (latest boot test)" \
+            --notes "Screenshots and serial logs from the latest automatic boot test. Not a FendarOS release."
       - name: Upload boot test screenshots and logs
         if: always()
         continue-on-error: true

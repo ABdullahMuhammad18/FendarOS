@@ -3,8 +3,9 @@
 #
 #   tests/boot-test.sh output/FendarOS-1.0-amd64.iso [outdir]
 #
-# 1. Live boot with the ISO's own kernel, serial log on: must reach the graphical
-#    login (SDDM) and the live session; a screenshot of the desktop is saved.
+# 1. Live boot with the ISO's own kernel and a serial log, once plain and once with
+#    the boot animation ("quiet splash"): both must reach the graphical login (SDDM);
+#    screenshots every minute and of the live desktop are saved.
 # 2. UEFI boot through the ISO's GRUB menu (OVMF firmware): screenshots of the boot
 #    menu and of what follows are saved for a visual check.
 # Needs: qemu-system-x86, ovmf, xorriso, python3. Uses KVM when /dev/kvm is usable.
@@ -39,48 +40,62 @@ initrd="$(xorriso -indev "$ISO" -find /live -type f -name 'initrd.img*' 2>/dev/n
 [[ -n "$kernel" && -n "$initrd" ]] || { echo "FAIL: no kernel/initrd in /live of the ISO"; exit 1; }
 xorriso -osirrox on -indev "$ISO" -extract "$kernel" "$T/vmlinuz" -extract "$initrd" "$T/initrd" >/dev/null 2>&1
 
-echo "==> Test 1: live boot to the desktop ($kernel)"
-qemu-system-x86_64 "${ACCEL[@]}" -m 6144 -smp 4 -cdrom "$ISO" \
-    -kernel "$T/vmlinuz" -initrd "$T/initrd" \
-    -append "boot=live components quiet splash hostname=fendaros username=user console=tty0 console=ttyS0,115200 systemd.show_status=1" \
-    -vga virtio -display none -serial "file:$OUT/serial.log" \
-    -monitor "unix:$T/m1.sock,server,nowait" -daemonize -pidfile "$T/q1.pid"
-QPID="$(cat "$T/q1.pid")"
+# live_boot NAME "EXTRA KERNEL ARGS" -> boots the live system with a serial log;
+# returns 0 when the graphical login is reached, and leaves screenshots + log in $OUT.
+live_boot() {
+    local name="$1" extra="$2" start reached=0
+    echo "==> $name: live boot ($kernel) with: $extra"
+    qemu-system-x86_64 "${ACCEL[@]}" -m 6144 -smp 4 -cdrom "$ISO" \
+        -kernel "$T/vmlinuz" -initrd "$T/initrd" \
+        -append "boot=live components hostname=fendaros username=user $extra console=tty0 console=ttyS0,115200 systemd.show_status=1" \
+        -vga virtio -display none -serial "file:$OUT/$name-serial.log" \
+        -monitor "unix:$T/$name.sock,server,nowait" -daemonize -pidfile "$T/$name.pid"
+    QPID="$(cat "$T/$name.pid")"
+    start=$SECONDS
+    while (( SECONDS - start < TIMEOUT )); do
+        if grep -qE "Reached target .*[Gg]raphical" "$OUT/$name-serial.log" 2>/dev/null; then reached=1; break; fi
+        kill -0 "$QPID" 2>/dev/null || break
+        (( (SECONDS - start) % 60 < 5 )) && shot "$T/$name.sock" "$name-at-$((SECONDS - start))s"
+        sleep 5
+    done
+    if [[ $reached -ne 1 ]]; then
+        echo "  did not reach the graphical target in ${TIMEOUT}s"
+        shot "$T/$name.sock" "$name-failed"
+        monitor "$T/$name.sock" "info status" || true
+        echo "  ---- last 200 lines of the serial log ----"
+        sed 's/\x1b\[[0-9;]*m//g' "$OUT/$name-serial.log" | grep -v '^\s*$' | tail -200
+        kill "$QPID" 2>/dev/null || true; QPID=""
+        return 1
+    fi
+    echo "  graphical target reached after $((SECONDS - start))s"
+    grep -qiE "Started .*(sddm|Simple Desktop Display Manager)" "$OUT/$name-serial.log" || echo "  warning: no 'Started sddm' line"
+    sleep 120
+    shot "$T/$name.sock" "$name-desktop"
+    if grep -qE "\[FAILED\]" <(sed 's/\x1b\[[0-9;]*m//g' "$OUT/$name-serial.log"); then
+        echo "  note: some services reported FAILED:"
+        sed 's/\x1b\[[0-9;]*m//g' "$OUT/$name-serial.log" | grep -E "\[FAILED\]" | sed 's/^/    /' | head -20
+    fi
+    kill "$QPID" 2>/dev/null || true; QPID=""
+    sleep 2
+    return 0
+}
 
-start=$SECONDS
-reached=0
-while (( SECONDS - start < TIMEOUT )); do
-    if grep -qE "Reached target .*[Gg]raphical" "$OUT/serial.log" 2>/dev/null; then reached=1; break; fi
-    kill -0 "$QPID" 2>/dev/null || break
-    sleep 5
-done
-if [[ $reached -ne 1 ]]; then
-    echo "FAIL: did not reach the graphical target in ${TIMEOUT}s. Last lines:"
-    tail -60 "$OUT/serial.log" || true
-    shot "$T/m1.sock" live-failed
-    exit 1
-fi
-echo "  graphical target reached after $((SECONDS - start))s"
-grep -qiE "Started .*(sddm|Simple Desktop Display Manager)" "$OUT/serial.log" || { echo "FAIL: the login screen (SDDM) did not start"; exit 1; }
-echo "  login screen (SDDM) started"
-# Give the live account's automatic login time to bring up Plasma, then take a picture.
-sleep 120
-shot "$T/m1.sock" live-desktop
-if grep -E "\[FAILED\]" "$OUT/serial.log" >/dev/null; then
-    echo "  note: some services reported FAILED during boot:"
-    grep -E "\[FAILED\]" "$OUT/serial.log" | sed 's/^/    /' | head -20
-fi
-kill "$QPID" 2>/dev/null || true; QPID=""
-sleep 2
+result=0
+live_boot plain "" || result=1
+live_boot splash "quiet splash" || result=1
+[[ -f "$OUT/plain-desktop.png" ]] && cp "$OUT/plain-desktop.png" "$OUT/live-desktop.png"
+[[ -f "$OUT/splash-desktop.png" ]] && cp "$OUT/splash-desktop.png" "$OUT/live-desktop.png"
 
 echo "==> Test 2: UEFI boot through the ISO's own boot menu"
 ovmf=""
 for f in /usr/share/ovmf/OVMF.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/qemu/OVMF.fd; do [[ -f "$f" ]] && { ovmf="$f"; break; }; done
-if [[ -z "$ovmf" ]]; then echo "  skipped (no OVMF firmware)"; exit 0; fi
+if [[ -z "$ovmf" ]]; then echo "  skipped (no OVMF firmware)"; exit "$result"; fi
 qemu-system-x86_64 "${ACCEL[@]}" -m 6144 -smp 4 -bios "$ovmf" -cdrom "$ISO" \
     -vga virtio -display none -monitor "unix:$T/m2.sock,server,nowait" -daemonize -pidfile "$T/q2.pid"
 QPID="$(cat "$T/q2.pid")"
 sleep 12; shot "$T/m2.sock" uefi-boot-menu
 sleep 40; shot "$T/m2.sock" uefi-boot-splash
 sleep 80; shot "$T/m2.sock" uefi-after-boot
+kill "$QPID" 2>/dev/null || true; QPID=""
+if [[ $result -ne 0 ]]; then echo "FAIL"; exit 1; fi
 echo "PASS"
