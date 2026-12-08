@@ -53,13 +53,18 @@ live_boot() {
     QPID="$(cat "$T/$name.pid")"
     start=$SECONDS
     while (( SECONDS - start < TIMEOUT )); do
-        if grep -qE "Reached target .*[Gg]raphical" "$OUT/$name-serial.log" 2>/dev/null; then reached=1; break; fi
+        # systemd stops printing status once the console gets a login prompt, so the
+        # login screen (SDDM) starting is the sign that the graphical boot finished.
+        if sed 's/\x1b\[[0-9;]*m//g' "$OUT/$name-serial.log" 2>/dev/null \
+            | grep -qE "Reached target .*[Gg]raphical|Started sddm\.service|Started .*Simple Desktop Display Manager"; then
+            reached=1; break
+        fi
         kill -0 "$QPID" 2>/dev/null || break
         (( (SECONDS - start) % 60 < 5 )) && shot "$T/$name.sock" "$name-at-$((SECONDS - start))s"
         sleep 5
     done
     if [[ $reached -ne 1 ]]; then
-        echo "  did not reach the graphical target in ${TIMEOUT}s"
+        echo "  the login screen did not start within ${TIMEOUT}s"
         shot "$T/$name.sock" "$name-failed"
         monitor "$T/$name.sock" "info status" || true
         echo "  ---- last 200 lines of the serial log ----"
@@ -67,8 +72,7 @@ live_boot() {
         kill "$QPID" 2>/dev/null || true; QPID=""
         return 1
     fi
-    echo "  graphical target reached after $((SECONDS - start))s"
-    grep -qiE "Started .*(sddm|Simple Desktop Display Manager)" "$OUT/$name-serial.log" || echo "  warning: no 'Started sddm' line"
+    echo "  login screen (SDDM) started after $((SECONDS - start))s"
     sleep 120
     shot "$T/$name.sock" "$name-desktop"
     if grep -qE "\[FAILED\]" <(sed 's/\x1b\[[0-9;]*m//g' "$OUT/$name-serial.log"); then
