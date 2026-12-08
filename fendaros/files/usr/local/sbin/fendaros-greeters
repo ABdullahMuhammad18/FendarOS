@@ -1,0 +1,40 @@
+#!/bin/sh
+# FendarOS: put the FendarOS lock screen and login screen in place.
+#
+# The lock screen lives inside Plasma's own package, so Plasma's LockScreenUi.qml
+# is moved aside with dpkg-divert (kept as LockScreenUi.qml.debian; package
+# updates go there too) and the FendarOS one takes its place. The shared pieces
+# (clock, picture, password field, buttons) are copied next to it and into the
+# login screen theme. Safe to run again; run by setup.sh and after package changes.
+#   fendaros-greeters --undo   gives Plasma its own lock screen back
+set -eu
+
+LS=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
+SRC=/usr/share/fendaros/lockscreen
+COMMON=/usr/share/fendaros/qml/greeter
+SDDM=/usr/share/sddm/themes/fendaros
+PARTS="Avatar Backdrop BigClock GlassButton PasswordPill UserPrompt"
+
+diverted() { dpkg-divert --list "$LS/LockScreenUi.qml" 2>/dev/null | grep -q "LockScreenUi.qml.debian"; }
+
+if [ "${1:-}" = "--undo" ]; then
+    for p in $PARTS; do rm -f "$LS/$p.qml"; done
+    if diverted; then
+        rm -f "$LS/LockScreenUi.qml"
+        dpkg-divert --rename --remove "$LS/LockScreenUi.qml"
+    fi
+    exit 0
+fi
+
+if [ -d "$LS" ] && [ -f "$SRC/LockScreenUi.qml" ]; then
+    if ! diverted; then
+        dpkg-divert --local --rename --divert "$LS/LockScreenUi.qml.debian" --add "$LS/LockScreenUi.qml" >/dev/null
+    fi
+    install -m 644 "$SRC/LockScreenUi.qml" "$LS/LockScreenUi.qml"
+    for p in $PARTS; do install -m 644 "$COMMON/$p.qml" "$LS/$p.qml"; done
+fi
+
+if [ -d "$SDDM" ]; then
+    for p in $PARTS; do install -m 644 "$COMMON/$p.qml" "$SDDM/$p.qml"; done
+fi
+exit 0

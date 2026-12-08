@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FendarOS touchpad
+Comment=MacBook-style touchpad settings for new touchpads
+Exec=/usr/local/bin/fendaros-touchpad
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

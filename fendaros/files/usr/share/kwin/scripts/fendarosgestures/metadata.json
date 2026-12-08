@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "FendarOS" }],
+        "Description": "MacBook-style touchpad gestures: three fingers up for all windows, down for the app's windows, pinch with four fingers for the app menu or the desktop",
+        "EnabledByDefault": true,
+        "Icon": "input-touchpad",
+        "Id": "fendarosgestures",
+        "License": "GPL-3.0-or-later",
+        "Name": "FendarOS touchpad gestures",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "declarativescript"
+}

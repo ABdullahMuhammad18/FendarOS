@@ -1,0 +1,8 @@
+#%PAM-1.0
+# FendarOS: fingerprint unlock for the lock screen. It runs beside the password
+# field; without a reader (or with no finger enrolled) pam_fprintd reports
+# "unavailable" and the lock screen simply shows the password field.
+# (Without this file Plasma's lock screen fell back to /etc/pam.d/other and ran a
+# second, hidden password check.)
+auth     required   pam_fprintd.so
+account  include    common-account

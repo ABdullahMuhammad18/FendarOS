@@ -270,6 +270,13 @@ install_files() {
     if [[ -f /etc/default/grub ]]; then sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR=Debian/' /etc/default/grub; fi
     /usr/local/sbin/fendaros-os-release
     /usr/local/sbin/fendaros-app-names
+    # FendarOS lock screen and login screen
+    /usr/local/sbin/fendaros-greeters
+    # Fingerprint unlock on the lock screen only where pam_fprintd exists
+    if ! ls /usr/lib/*/security/pam_fprintd.so /lib/*/security/pam_fprintd.so >/dev/null 2>&1; then
+        sed -i 's/^auth     required   pam_fprintd.so/auth     required   pam_deny.so/' /etc/pam.d/kde-fingerprint
+    fi
+    systemctl enable fendaros-auth-hints.service >/dev/null 2>&1 || true
     update-desktop-database -q /usr/share/applications 2>/dev/null || true
     gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true
     ok "Files installed"

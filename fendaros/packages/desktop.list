@@ -11,6 +11,13 @@
 !fonts-inter
 !kdialog
 !plasma-widgets-addons
+!python3
+# FendarOS lock and login screens, profile pictures, Welcome app
+qml6-module-qt5compat-graphicaleffects
+accountsservice
+python3-pyqt6
+python3-pyqt6.qtquick
+qml6-module-org-kde-kirigami
 kde-config-sddm
 plasma-nm
 plasma-pa

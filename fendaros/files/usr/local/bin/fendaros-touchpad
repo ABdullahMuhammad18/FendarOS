@@ -1,0 +1,35 @@
+#!/bin/sh
+# FendarOS: MacBook-style touchpad settings, applied to each touchpad the first
+# time it is seen (your own changes in Settings > Touchpad are kept after that):
+#   tap to click, natural (content-follows-fingers) scrolling, two-finger scrolling,
+#   click with two fingers for a right click, tap-and-drag, palm rejection while
+#   typing, and a slightly quicker pointer.
+#   fendaros-touchpad --again   apply them again to every touchpad
+set -u
+state="${XDG_STATE_HOME:-$HOME/.local/state}/fendaros/touchpads"
+mkdir -p "$(dirname "$state")"
+touch "$state"
+[ "${1:-}" = "--again" ] && : > "$state"
+
+command -v busctl >/dev/null 2>&1 || exit 0
+kwin() { busctl --user "$@" 2>/dev/null; }
+
+names="$(kwin get-property org.kde.KWin /org/kde/KWin/InputDevice org.kde.KWin.InputDeviceManager devicesSysNames)" || exit 0
+for dev in $(printf '%s\n' "$names" | grep -o '"[^"]*"' | tr -d '"'); do
+    path="/org/kde/KWin/InputDevice/$dev"
+    [ "$(kwin get-property org.kde.KWin "$path" org.kde.KWin.InputDevice touchpad)" = "b true" ] || continue
+    name="$(kwin get-property org.kde.KWin "$path" org.kde.KWin.InputDevice name | sed 's/^s "//; s/"$//')"
+    [ -n "$name" ] || continue
+    grep -qxF "$name" "$state" && continue
+    set_() { kwin set-property org.kde.KWin "$path" org.kde.KWin.InputDevice "$@" || true; }
+    set_ tapToClick b true
+    set_ tapAndDrag b true
+    set_ naturalScroll b true
+    set_ scrollTwoFinger b true
+    set_ clickMethodClickfinger b true
+    set_ disableWhileTyping b true
+    set_ pointerAccelerationProfileAdaptive b true
+    set_ pointerAcceleration d 0.25
+    printf '%s\n' "$name" >> "$state"
+done
+exit 0

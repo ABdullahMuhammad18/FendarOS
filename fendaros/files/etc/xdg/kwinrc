@@ -13,6 +13,9 @@ contrastEnabled=true
 magiclampEnabled=true
 squashEnabled=false
 wobblywindowsEnabled=false
+# Win+M minimises all windows; FendarOS touchpad gestures
+minimizeallEnabled=true
+fendarosgesturesEnabled=true
 
 [Effect-blur]
 BlurStrength=12
