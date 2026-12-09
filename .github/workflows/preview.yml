@@ -38,9 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install FendarOS in Debian 13 and render the screens
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # GitHub API lookups in the Assistant test (shared runner IPs hit the anonymous limit)
         run: |
           mkdir -p preview
-          docker run --privileged --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -euo pipefail -c '
+          docker run --privileged --rm -e GITHUB_TOKEN -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -euo pipefail -c '
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends ca-certificates sudo >/dev/null
             echo 900 > fendaros/BUILD   # a build number, for the update pop-up test

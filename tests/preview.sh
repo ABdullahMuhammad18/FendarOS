@@ -24,7 +24,7 @@ install -D -m 644 /usr/share/plasma/avatars/fendaros-sunrise.png /var/lib/Accoun
 Xvfb :99 -screen 0 1920x1080x24 +extension GLX +render -noreset > "$OUT/xvfb.log" 2>&1 &
 sleep 3
 runuser -u alex -- env -i HOME=/home/alex USER=alex LOGNAME=alex SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/bin \
-    DISPLAY=:99 LANG=en_US.UTF-8 bash -c "
+    DISPLAY=:99 LANG=en_US.UTF-8 GITHUB_TOKEN="${GITHUB_TOKEN:-}" bash -c "
         export XDG_RUNTIME_DIR=/tmp/xdg-alex XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=kde XDG_MENU_PREFIX=plasma-
         mkdir -p -m 700 \$XDG_RUNTIME_DIR
         . /etc/xdg/plasma-workspace/env/fendaros-app-names.sh

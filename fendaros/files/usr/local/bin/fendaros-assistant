@@ -111,20 +111,32 @@ def expected_sha256(section):
     return ""
 
 
+LOOKUP_ERRORS = []
+
+
+def github_api(path):
+    headers = {"Accept": "application/vnd.github+json"}
+    if os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    with _open("https://api.github.com/" + path, headers) as r:
+        return json.load(r)
+
+
 def find_runtime():
-    """(tag, url, sha256) of the engine: the pinned llama.cpp release, or the
-    newest one if that is not there; the checksum is GitHub's own."""
+    """(tag, url, sha256) of the engine: the pinned llama.cpp build, or else the
+    newest build with a Linux x64 CPU download; the checksum is GitHub's own."""
     cp = brain_conf()
     repo = cp.get("runtime", "repo", fallback="ggml-org/llama.cpp")
     tag = cp.get("runtime", "tag")
     pattern = re.compile(cp.get("runtime", "asset", fallback=r"^llama-.*-bin-ubuntu-x64\.tar\.gz$"))
-    for which in (f"tags/{tag}", "latest"):
+    releases = []
+    for path in (f"repos/{repo}/releases/tags/{tag}", f"repos/{repo}/releases?per_page=30"):
         try:
-            with _open(f"https://api.github.com/repos/{repo}/releases/{which}",
-                       {"Accept": "application/vnd.github+json"}) as r:
-                release = json.load(r)
-        except (OSError, ValueError):
-            continue
+            found = github_api(path)
+            releases += found if isinstance(found, list) else [found]
+        except (OSError, ValueError) as e:
+            LOOKUP_ERRORS.append(f"{path}: {e}")
+    for release in releases:
         for asset in release.get("assets", []):
             if pattern.search(asset.get("name", "")):
                 digest = str(asset.get("digest") or "")
@@ -132,6 +144,7 @@ def find_runtime():
                 if release.get("tag_name") == tag:
                     sha = cp.get("runtime", "sha256", fallback="").strip() or sha
                 return release.get("tag_name", tag), asset["browser_download_url"], sha
+    LOOKUP_ERRORS.append(f"no release with a file like {pattern.pattern} among {len(releases)}")
     return (tag, f"https://github.com/{repo}/releases/download/{tag}/llama-{tag}-bin-ubuntu-x64.tar.gz",
             cp.get("runtime", "sha256", fallback="").strip())
 
@@ -856,6 +869,8 @@ def main(argv):
     if "--checksums" in argv:       # for pinning in brain.conf
         tag, url, sha = find_runtime()
         print(f"runtime: {tag} {url} {sha or 'unknown'}")
+        for problem in LOOKUP_ERRORS:
+            print(f"  lookup: {problem}")
         for section in [x for x in brain_conf().sections() if x.startswith("model:")]:
             print(f"{section}: {expected_sha256(section) or 'unknown'}")
         return 0
