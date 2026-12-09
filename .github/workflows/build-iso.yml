@@ -87,7 +87,7 @@ jobs:
             test -f /usr/share/kwin/scripts/kzones/metadata.json && grep -q "^kzonesEnabled=true" /etc/xdg/kwinrc   # snap layouts
             dpkg -s deja-dup libnotify-bin >/dev/null && grep -q "^Name=Backups" /usr/local/share/applications/org.gnome.DejaDup.desktop   # Backups, pop-ups
             test -L /etc/systemd/user/graphical-session.target.wants/fendaros-auto-theme.timer && test -L /etc/systemd/user/graphical-session.target.wants/fendaros-update-notify.timer   # Auto dark mode, update pop-ups
-            test -x /usr/local/bin/fendaros-auto-theme && test -s /usr/share/fendaros/whats-new.txt   # Auto dark mode, What's new
+            test -x /usr/local/bin/fendaros-auto-theme && test -s /usr/share/fendaros/whats-new.txt   # Auto dark mode, What is new
             grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
