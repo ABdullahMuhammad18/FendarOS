@@ -493,6 +493,16 @@ setup_live() {
     # "sleep, then hibernate" can save the battery completely. People can still
     # choose another option on the disk page.
     local pc=/etc/calamares/modules/partition.conf
+    # Debian keeps the disk page's settings in /usr/share; a copy in /etc wins.
+    if [[ ! -f "$pc" ]]; then
+        install -d /etc/calamares/modules
+        if [[ -f /usr/share/calamares/modules/partition.conf ]]; then
+            cp /usr/share/calamares/modules/partition.conf "$pc"
+        else
+            printf '%s\n' '---' 'efiSystemPartition: "/boot/efi"' 'userSwapChoices:' '    - none' '    - small' \
+                '    - suspend' '    - file' > "$pc"
+        fi
+    fi
     if [[ -f "$pc" ]]; then
         if grep -q '^initialSwapChoice:' "$pc"; then
             sed -i 's/^initialSwapChoice:.*/initialSwapChoice: suspend/' "$pc"
