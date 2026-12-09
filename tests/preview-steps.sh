@@ -41,8 +41,9 @@ shot 02-lock-password
 xdotool type --delay 60 "not-the-password"; xdotool key Return
 sleep 1.2
 shot 03-lock-wrong-password
-# the right password: the unlock animation, then the lock screen ends
-sleep 3.5
+# the right password (after the failure delay and the 3 s grace lock): the
+# unlock animation, then the lock screen ends
+sleep 6
 xdotool type --delay 60 "$(id -un)"; xdotool key Return
 sleep 0.35
 shot 03b-lock-unlocking

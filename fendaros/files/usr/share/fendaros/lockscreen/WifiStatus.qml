@@ -19,6 +19,9 @@ Kirigami.Icon {
     implicitWidth: Kirigami.Units.iconSizes.smallMedium
     implicitHeight: implicitWidth
     source: connectionIconProvider.connectionIcon
+    // white, like the clock (the icon theme's network icons are grey)
+    isMask: true
+    color: "white"
     visible: source.toString().length > 0
     Accessible.name: networkStatus.activeConnections
 }
