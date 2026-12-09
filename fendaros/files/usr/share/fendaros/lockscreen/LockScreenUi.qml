@@ -73,6 +73,7 @@ Item {
     // Unlock with a short goodbye: a tick for face/fingerprint, then the blur
     // clears and the clock and password field glide away.
     function finishUnlock(withTick) {
+        console.debug("FendarOS lock screen: unlocking, tick", withTick);
         if (unlocking || tickTimer.running) {
             return;
         }
@@ -128,6 +129,7 @@ Item {
             if (kind != 0) { // the fingerprint / smart card authenticators report on their own
                 return;
             }
+            console.debug("FendarOS lock screen: check failed");
             lockScreenUi.endFaceScan(!lockScreenUi.passwordSent);
             lockScreenUi.passwordSent = false;
             lockScreenUi.handleMessage(i18nd("plasma_shell_org.kde.plasma.desktop", "Unlocking failed"));
@@ -136,6 +138,7 @@ Item {
             rejectPasswordAnimation.start();
         }
         function onSucceeded() {
+            console.debug("FendarOS lock screen: check succeeded, prompt", authenticator.hadPrompt, "password", lockScreenUi.passwordSent);
             // Face unlock (Howdy) and fingerprints succeed without a password
             // prompt: unlock straight away, like Windows Hello.
             if (authenticator.hadPrompt || lockScreenUi.faceUnlock || lockScreenUi.fingerprintReader) {
@@ -416,6 +419,7 @@ Item {
                         // move focus away first (works round QTBUG-55460)
                         mainBlock.forceActiveFocus();
                         lockScreenUi.passwordSent = true;
+                        console.debug("FendarOS lock screen: password sent");
                         authenticator.respond(password);
                     }
                 }

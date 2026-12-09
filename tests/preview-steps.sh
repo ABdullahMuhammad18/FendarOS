@@ -41,13 +41,19 @@ shot 02-lock-password
 xdotool type --delay 60 "not-the-password"; xdotool key Return
 sleep 1.2
 shot 03-lock-wrong-password
-# the right password (after the failure delay and the 3 s grace lock): the
-# unlock animation, then the lock screen ends
-sleep 6
+kill $p 2>/dev/null; sleep 1
+
+step "Lock screen: the right password"
+# the unlock animation, then the lock screen must end by itself
+QT_LOGGING_RULES="qml.debug=true;js.debug=true;kscreenlocker*.debug=true" "$GREET" --testing > "$OUT/lock-unlock.log" 2>&1 &
+p=$!
+sleep 7
+xdotool mousemove 960 540; sleep 0.3; xdotool mousemove 900 560
+sleep 1.5
 xdotool type --delay 60 "$(id -un)"; xdotool key Return
 sleep 0.35
 shot 03b-lock-unlocking
-sleep 2
+sleep 3
 if kill -0 $p 2>/dev/null; then echo "lock screen still open after the right password" | tee "$OUT/unlock.txt"; else echo "lock screen unlocked" | tee "$OUT/unlock.txt"; fi
 kill $p 2>/dev/null; sleep 1
 grep -iE "\.qml.*(error|is not a type|unavailable|not installed|ReferenceError|TypeError)" "$OUT/lock.log" | head -20 || true
