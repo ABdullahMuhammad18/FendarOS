@@ -494,7 +494,7 @@ def run_tool(name, args):
             if not run_ok(["systemd-run", "--user", "--quiet", f"--on-active={int(minutes * 60)}s", "--timer-property=AccuracySec=1s",
                            "--unit", f"fendaros-timer-{int(time.time())}", "/usr/bin/notify-send", "--app-name=Assistant",
                            "--icon=fendaros-assistant", "--urgency=critical", "Timer done", label]):
-                return "The timer could not be set.", ""
+                return "Error: the system's timer service did not respond, so no timer was set. Tell the user.", ""
             return f"Timer set for {minutes:g} minutes.", f"Timer: {minutes:g} min"
         if name == "remind_me":
             hh, mm = (int(x) for x in re.findall(r"\d+", str(a.get("time", "")))[:2])
@@ -505,7 +505,7 @@ def run_tool(name, args):
             if not run_ok(["systemd-run", "--user", "--quiet", f"--on-calendar={when:%Y-%m-%d %H:%M:00}",
                            "--timer-property=AccuracySec=1s", "--unit", f"fendaros-reminder-{int(time.time())}",
                            "/usr/bin/notify-send", "--app-name=Assistant", "--icon=fendaros-assistant", "--urgency=critical", "Reminder", text]):
-                return "The reminder could not be set.", ""
+                return "Error: the system's timer service did not respond, so no reminder was set. Tell the user.", ""
             day = "today" if when.date() == dt.date.today() else "tomorrow"
             return f"Reminder set for {when:%H:%M} {day}.", f"Reminder at {when:%H:%M}"
         if name == "battery":
@@ -587,7 +587,8 @@ def user_name():
 
 def system_prompt():
     return (
-        f"You are the Assistant, built into FendarOS (a Linux desktop based on Debian, with KDE Plasma). "
+        f"You are the Assistant (not FendarOS itself): a helper built into FendarOS, the user's operating system "
+        f"(a Linux desktop based on Debian, with KDE Plasma). "
         f"You run offline on this laptop, so you know nothing after your training and cannot look things up; "
         f"for news, weather or prices, offer to search the web. "
         f"The user is {user_name()}; each message ends with the current date and time in brackets. "
