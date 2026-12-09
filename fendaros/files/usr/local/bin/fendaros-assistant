@@ -63,8 +63,8 @@ def brain_conf():
 def chosen_model():
     cp = configparser.ConfigParser(interpolation=None)
     cp.read(SETTINGS)
-    key = cp.get("assistant", "model", fallback="smart")
-    return key if brain_conf().has_section("model:" + key) else "smart"
+    key = cp.get("assistant", "model", fallback="quick")
+    return key if brain_conf().has_section("model:" + key) else "quick"
 
 
 def choose_model(key):
@@ -250,24 +250,8 @@ class Server:
 
     def start(self, model):
         with self.lock:
-            if self.alive() and self.model == model:
-                return
-            self.stop()
-            binary = server_binary()
-            with socket.socket() as s:
-                s.bind(("127.0.0.1", 0))
-                self.port = s.getsockname()[1]
-            cores = max(2, (os.cpu_count() or 4) // 2)
-            env = dict(os.environ, LD_LIBRARY_PATH=os.path.dirname(binary))
-            base = [binary, "-m", model, "--host", "127.0.0.1", "--port", str(self.port),
-                    "-c", "8192", "-np", "1", "-t", str(cores), "--jinja"]
-            for extra in (["--reasoning-budget", "0"], []):
-                self.proc = subprocess.Popen(base + extra, env=env, stdout=subprocess.DEVNULL,
-                                             stderr=open(os.path.join(HOME, "server.log"), "w"))
-                time.sleep(1.5)
-                if self.alive():
-                    break
-            self.model = model
+            if not (self.alive() and self.model == model):
+                self._spawn(model)
         deadline = time.monotonic() + 180
         while time.monotonic() < deadline:
             if not self.alive():
@@ -277,6 +261,24 @@ class Server:
                 return
             time.sleep(0.5)
         raise RuntimeError("The assistant's brain took too long to start.")
+
+    def _spawn(self, model):
+        self.stop()
+        binary = server_binary()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        cores = max(2, (os.cpu_count() or 4) // 2)
+        env = dict(os.environ, LD_LIBRARY_PATH=os.path.dirname(binary))
+        base = [binary, "-m", model, "--host", "127.0.0.1", "--port", str(self.port),
+                "-c", "8192", "-np", "1", "-t", str(cores), "--jinja"]
+        for extra in (["--reasoning-budget", "0"], []):
+            self.proc = subprocess.Popen(base + extra, env=env, stdout=subprocess.DEVNULL,
+                                         stderr=open(os.path.join(HOME, "server.log"), "w"))
+            time.sleep(1.5)
+            if self.alive():
+                break
+        self.model = model
 
     def stop(self):
         if self.alive():
@@ -289,6 +291,13 @@ class Server:
 
 
 # ------------------------------------------------------------ what it can do
+def run_ok(cmd, timeout=15):
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=timeout).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def sh(cmd, timeout=15):
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -482,9 +491,10 @@ def run_tool(name, args):
         if name == "set_timer":
             minutes = max(0.1, float(a.get("minutes", 5)))
             label = str(a.get("label") or f"{minutes:g} minute timer")
-            sh(["systemd-run", "--user", "--quiet", f"--on-active={int(minutes * 60)}s", "--timer-property=AccuracySec=1s",
-                "--unit", f"fendaros-timer-{int(time.time())}", "/usr/bin/notify-send", "--app-name=Assistant",
-                "--icon=fendaros-assistant", "--urgency=critical", "Timer done", label])
+            if not run_ok(["systemd-run", "--user", "--quiet", f"--on-active={int(minutes * 60)}s", "--timer-property=AccuracySec=1s",
+                           "--unit", f"fendaros-timer-{int(time.time())}", "/usr/bin/notify-send", "--app-name=Assistant",
+                           "--icon=fendaros-assistant", "--urgency=critical", "Timer done", label]):
+                return "The timer could not be set.", ""
             return f"Timer set for {minutes:g} minutes.", f"Timer: {minutes:g} min"
         if name == "remind_me":
             hh, mm = (int(x) for x in re.findall(r"\d+", str(a.get("time", "")))[:2])
@@ -492,9 +502,10 @@ def run_tool(name, args):
             if when <= dt.datetime.now():
                 when += dt.timedelta(days=1)
             text = str(a.get("text", "Reminder"))
-            sh(["systemd-run", "--user", "--quiet", f"--on-calendar={when:%Y-%m-%d %H:%M:00}",
-                "--timer-property=AccuracySec=1s", "--unit", f"fendaros-reminder-{int(time.time())}",
-                "/usr/bin/notify-send", "--app-name=Assistant", "--icon=fendaros-assistant", "--urgency=critical", "Reminder", text])
+            if not run_ok(["systemd-run", "--user", "--quiet", f"--on-calendar={when:%Y-%m-%d %H:%M:00}",
+                           "--timer-property=AccuracySec=1s", "--unit", f"fendaros-reminder-{int(time.time())}",
+                           "/usr/bin/notify-send", "--app-name=Assistant", "--icon=fendaros-assistant", "--urgency=critical", "Reminder", text]):
+                return "The reminder could not be set.", ""
             day = "today" if when.date() == dt.date.today() else "tomorrow"
             return f"Reminder set for {when:%H:%M} {day}.", f"Reminder at {when:%H:%M}"
         if name == "battery":
@@ -576,7 +587,7 @@ def user_name():
 
 def system_prompt():
     return (
-        f"You are the FendarOS Assistant, built into FendarOS (a Linux desktop based on Debian, with KDE Plasma). "
+        f"You are the Assistant, built into FendarOS (a Linux desktop based on Debian, with KDE Plasma). "
         f"You run offline on this laptop, so you know nothing after your training and cannot look things up; "
         f"for news, weather or prices, offer to search the web. "
         f"The user is {user_name()}; each message ends with the current date and time in brackets. "
@@ -586,17 +597,6 @@ def system_prompt():
         "FendarOS tips you know: Win+C opens you, Win+S searches, Win+E files, Win+L locks, Win+Z snap layouts; "
         "Control Center is at the top right; apps come from the App Store; Screen Time and Backups are apps in Start."
     )
-
-
-def with_time(messages):
-    """Add the date and time to the newest question (kept out of the instructions,
-    which then stay the same and are read only once)."""
-    out = list(messages)
-    for i in range(len(out) - 1, -1, -1):
-        if out[i]["role"] == "user":
-            out[i] = dict(out[i], content=f"{out[i]['content']}\n\n[{dt.datetime.now():%A %d %B %Y, %H:%M}]")
-            break
-    return out
 
 
 class Brain:
@@ -626,10 +626,12 @@ class Brain:
     def ask(self, text, on_token, on_tool, stop):
         self.ensure()
         self.server.last_used = time.monotonic()
-        self.history.append({"role": "user", "content": text})
+        # the date and time go with the question and stay in the history, so the
+        # engine only reads the new question each time
+        self.history.append({"role": "user", "content": f"{text}\n\n[{dt.datetime.now():%A %d %B %Y, %H:%M}]"})
         self.history = self.history[-14:]
         for _ in range(5):
-            messages = [{"role": "system", "content": system_prompt()}] + with_time(self.history)
+            messages = [{"role": "system", "content": system_prompt()}] + self.history
             content, calls = self._stream(messages, on_token, stop)
             if not calls:
                 self.history.append({"role": "assistant", "content": content})
