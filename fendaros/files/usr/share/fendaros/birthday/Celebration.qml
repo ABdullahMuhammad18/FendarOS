@@ -9,9 +9,9 @@ Window {
     id: win
 
     // from fendaros-birthday
-    readonly property string name: party.name
-    readonly property int age: party.age
-    readonly property string extra: party.extra
+    readonly property string name: party ? party.name : ""
+    readonly property int age: party ? party.age : 0
+    readonly property string extra: party ? party.extra : ""
 
     property int stage: 0     // 0 hello, 1 cake, 2 celebrating
 

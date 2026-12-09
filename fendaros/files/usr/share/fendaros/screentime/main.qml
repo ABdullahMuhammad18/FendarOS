@@ -87,7 +87,7 @@ Kirigami.ApplicationWindow {
                     anchors.margins: Kirigami.Units.largeSpacing * 2
                     anchors.bottomMargin: Kirigami.Units.largeSpacing * 3 + Kirigami.Units.gridUnit
                     readonly property var values: win.week ? win.view.days.map(d => d.seconds) : win.view.hours
-                    readonly property real top: Math.max(60, ...values)
+                    readonly property real peak: Math.max(60, ...values)
                     readonly property int n: values.length
 
                     Row {
@@ -102,7 +102,7 @@ Kirigami.ApplicationWindow {
                                 Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
-                                    height: Math.max(2, parent.height * chart.values[index] / chart.top)
+                                    height: Math.max(2, parent.height * chart.values[index] / chart.peak)
                                     radius: Math.min(width / 2, 5)
                                     color: win.week && win.view.days[index].today ? win.accent
                                            : Qt.rgba(0.545, 0.361, 0.965, chart.values[index] > 0 ? 0.55 : 0.18)
