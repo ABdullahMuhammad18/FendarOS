@@ -22,6 +22,12 @@ for d in kglobalacceld kactivitymanagerd; do
 done
 sleep 2
 
+# Something for the lock screen and Control Center to show: a speaker
+# (PulseAudio's dummy output) and a pretend song playing.
+pulseaudio --start --exit-idle-time=-1 > "$OUT/pulseaudio.log" 2>&1 || true
+python3 "$(dirname "$0")/fake-player.py" > "$OUT/fake-player.log" 2>&1 &
+sleep 2
+
 step "Lock screen"
 QT_LOGGING_RULES="qml.debug=true;js.debug=true" "$GREET" --testing > "$OUT/lock.log" 2>&1 &
 p=$!
@@ -35,7 +41,15 @@ shot 02-lock-password
 xdotool type --delay 60 "not-the-password"; xdotool key Return
 sleep 1.2
 shot 03-lock-wrong-password
+# the right password: the unlock animation, then the lock screen ends
+sleep 3.5
+xdotool type --delay 60 "$(id -un)"; xdotool key Return
+sleep 0.35
+shot 03b-lock-unlocking
+sleep 2
+if kill -0 $p 2>/dev/null; then echo "lock screen still open after the right password" | tee "$OUT/unlock.txt"; else echo "lock screen unlocked" | tee "$OUT/unlock.txt"; fi
 kill $p 2>/dev/null; sleep 1
+grep -iE "\.qml.*(error|is not a type|unavailable|not installed|ReferenceError|TypeError)" "$OUT/lock.log" | head -20 || true
 
 step "Lock screen with face unlock on"
 sudo install -D -m 644 /usr/share/fendaros/auth-marker.png /etc/fendaros/auth/face.png
@@ -60,10 +74,6 @@ shot 06-login-typing
 kill $p 2>/dev/null; sleep 1
 
 step "Desktop"
-# Something for Control Center to show: a speaker (PulseAudio's dummy output)
-# and a pretend song playing.
-pulseaudio --start --exit-idle-time=-1 > "$OUT/pulseaudio.log" 2>&1 || true
-python3 "$(dirname "$0")/fake-player.py" > "$OUT/fake-player.log" 2>&1 &
 plasmashell > "$OUT/plasmashell.log" 2>&1 &
 sleep 30
 shot 10-desktop

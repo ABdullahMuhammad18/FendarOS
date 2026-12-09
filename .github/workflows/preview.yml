@@ -50,6 +50,9 @@ jobs:
             dpkg-divert --list "*LockScreenUi.qml" | grep -q "LockScreenUi.qml.debian"
             grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml
             test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/BigClock.qml
+            for f in FaceRing LockMedia WifiStatus; do test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/$f.qml; done && test -f /usr/share/sddm/themes/fendaros/FaceRing.qml   # lock screen: face ring, now playing, Wi-Fi
+            dpkg -s gnome-snapshot >/dev/null && grep -q "^Name=Camera" /usr/local/share/applications/org.gnome.Snapshot.desktop   # Camera app
+            grep -q "nearby-share --login" /etc/xdg/autostart/fendaros-quickshare.desktop   # Quick Share at login
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
             grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml

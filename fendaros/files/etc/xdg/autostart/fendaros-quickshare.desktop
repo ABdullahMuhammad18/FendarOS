@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Quick Share
+Comment=Lets nearby Android phones send files to this PC (Packet, in the background)
+Exec=/usr/local/bin/fendaros-nearby-share --login
+Icon=io.github.nozwock.Packet
+NoDisplay=true
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;

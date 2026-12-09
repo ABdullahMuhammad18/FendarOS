@@ -21,6 +21,10 @@ network-manager-openvpn
 # wireguard-tools: WireGuard connections in Wi-Fi settings
 wireguard-tools
 
+# Camera
+# gnome-snapshot: "Camera": photos and videos with the built-in camera (also reads QR codes)
+!gnome-snapshot
+
 # Share and mirror
 # uxplay: "Screen Mirroring": receive an iPhone, iPad or Mac screen (AirPlay)
 uxplay

@@ -13,12 +13,14 @@ LS=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
 SRC=/usr/share/fendaros/lockscreen
 COMMON=/usr/share/fendaros/qml/greeter
 SDDM=/usr/share/sddm/themes/fendaros
-PARTS="Avatar Backdrop BigClock GlassButton PasswordPill UserPrompt"
+PARTS="Avatar Backdrop BigClock FaceRing GlassButton PasswordPill UserPrompt"
+# lock screen only: what's playing, and the Wi-Fi icon
+LSPARTS="LockMedia WifiStatus"
 
 diverted() { dpkg-divert --list "$LS/LockScreenUi.qml" 2>/dev/null | grep -q "LockScreenUi.qml.debian"; }
 
 if [ "${1:-}" = "--undo" ]; then
-    for p in $PARTS; do rm -f "$LS/$p.qml"; done
+    for p in $PARTS $LSPARTS; do rm -f "$LS/$p.qml"; done
     if diverted; then
         rm -f "$LS/LockScreenUi.qml"
         dpkg-divert --rename --remove "$LS/LockScreenUi.qml"
@@ -32,6 +34,7 @@ if [ -d "$LS" ] && [ -f "$SRC/LockScreenUi.qml" ]; then
     fi
     install -m 644 "$SRC/LockScreenUi.qml" "$LS/LockScreenUi.qml"
     for p in $PARTS; do install -m 644 "$COMMON/$p.qml" "$LS/$p.qml"; done
+    for p in $LSPARTS; do install -m 644 "$SRC/$p.qml" "$LS/$p.qml"; done
 fi
 
 if [ -d "$SDDM" ]; then

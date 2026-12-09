@@ -4,8 +4,11 @@
     Replaces Plasma's LockScreenUi.qml (the original is kept by dpkg-divert as
     LockScreenUi.qml.debian). The authentication logic follows Plasma's own lock
     screen (GPL-2.0-or-later, Aleix Pol Gonzalez and the Plasma team); the look is
-    FendarOS: a big clock over the wallpaper, and the picture, name and a glass
-    password field near the bottom once you touch a key or the mouse.
+    FendarOS: a big clock over the wallpaper, Wi-Fi and battery in the corner,
+    what's playing on a glass card, and the picture, name and a glass password
+    field near the bottom once you touch a key or the mouse. With face unlock a
+    ring turns around the picture while the camera looks for you, and a tick
+    shows when it knows you; unlocking clears the blur and glides the clock away.
 
     SPDX-License-Identifier: GPL-2.0-or-later
 */
@@ -41,6 +44,68 @@ Item {
 
     property bool passwordless: false
 
+    // Face unlock (Howdy runs first in the password check): looking for the
+    // face from the start of a check until the password is asked for, the
+    // check ends, or a few seconds pass.
+    property bool faceScanning: false
+    property bool faceRecognised: false
+    property bool faceMissed: false
+    // a password was sent: success then needs no tick
+    property bool passwordSent: false
+    // the unlock animation is running
+    property bool unlocking: false
+
+    function startFaceScan() {
+        if (!faceUnlock || passwordless || unlocking) {
+            return;
+        }
+        faceMissed = false;
+        faceScanning = true;
+        faceScanTimeout.restart();
+    }
+    function endFaceScan(missed) {
+        if (faceScanning && missed) {
+            faceMissed = true;
+        }
+        faceScanning = false;
+        faceScanTimeout.stop();
+    }
+    // Unlock with a short goodbye: a tick for face/fingerprint, then the blur
+    // clears and the clock and password field glide away.
+    function finishUnlock(withTick) {
+        if (unlocking || tickTimer.running) {
+            return;
+        }
+        endFaceScan(false);
+        lockScreenRoot.uiVisible = true;
+        if (withTick) {
+            faceRecognised = true;
+            tickTimer.start();
+        } else {
+            unlocking = true;
+            quitTimer.start();
+        }
+    }
+
+    Timer {
+        id: faceScanTimeout
+        interval: 7000
+        onTriggered: lockScreenUi.endFaceScan(true)
+    }
+    Timer {
+        id: tickTimer
+        interval: 480
+        onTriggered: {
+            lockScreenUi.unlocking = true;
+            quitTimer.start();
+        }
+    }
+    Timer {
+        id: quitTimer
+        interval: 420
+        onTriggered: Qt.quit()
+    }
+
     function handleMessage(msg) {
         if (!msg) {
             return;
@@ -63,6 +128,8 @@ Item {
             if (kind != 0) { // the fingerprint / smart card authenticators report on their own
                 return;
             }
+            lockScreenUi.endFaceScan(!lockScreenUi.passwordSent);
+            lockScreenUi.passwordSent = false;
             lockScreenUi.handleMessage(i18nd("plasma_shell_org.kde.plasma.desktop", "Unlocking failed"));
             graceLockTimer.restart();
             notificationRemoveTimer.restart();
@@ -72,7 +139,7 @@ Item {
             // Face unlock (Howdy) and fingerprints succeed without a password
             // prompt: unlock straight away, like Windows Hello.
             if (authenticator.hadPrompt || lockScreenUi.faceUnlock || lockScreenUi.fingerprintReader) {
-                Qt.quit();
+                lockScreenUi.finishUnlock(!lockScreenUi.passwordSent && (lockScreenUi.faceUnlock || lockScreenUi.fingerprintReader));
             } else {
                 lockScreenUi.passwordless = true;
                 lockScreenRoot.uiVisible = true;
@@ -88,8 +155,18 @@ Item {
             lockScreenUi.handleMessage(authenticator.prompt);
         }
         function onPromptForSecretChanged(msg) {
+            // the face check is over (it runs before the password is asked for)
+            lockScreenUi.endFaceScan(true);
             mainBlock.mainPasswordBox.revealed = false;
             mainBlock.mainPasswordBox.forceActiveFocus();
+        }
+        function onStateChanged() {
+            // 1: a new check started (0: idle)
+            if (authenticator.state === 1) {
+                lockScreenUi.startFaceScan();
+            } else {
+                lockScreenUi.endFaceScan(false);
+            }
         }
         function onNoninteractiveError(kind, auth) {
             if ((kind & ScreenLocker.Authenticator.Fingerprint && lockScreenUi.fingerprintReader)
@@ -199,7 +276,7 @@ Item {
         Backdrop {
             anchors.fill: parent
             source: wallpaper
-            amount: lockScreenRoot.uiVisible ? 1 : 0
+            amount: lockScreenRoot.uiVisible && !lockScreenUi.unlocking ? 1 : 0
             onAmountChanged: if (amount === 0 || amount === 1) console.debug("FendarOS lock screen: backdrop", amount, "ui", lockScreenRoot.uiVisible)
         }
 
@@ -209,15 +286,33 @@ Item {
             y: Math.round(lockScreenRoot.height * 0.075)
             screenHeight: lockScreenRoot.height
             visible: config.alwaysShowClock || lockScreenRoot.uiVisible
+            opacity: lockScreenUi.unlocking ? 0 : 1
+            transform: Translate {
+                y: lockScreenUi.unlocking ? -clock.height * 0.3 : 0
+                Behavior on y { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+            }
+            Behavior on opacity { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
         }
 
+        // what's playing
         Loader {
+            id: media
             anchors.top: clock.bottom
-            anchors.topMargin: Kirigami.Units.gridUnit * 2
+            anchors.topMargin: Kirigami.Units.gridUnit * 1.5
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Kirigami.Units.gridUnit * 20
+            width: Math.min(Kirigami.Units.gridUnit * 22, lockScreenRoot.width - Kirigami.Units.gridUnit * 4)
+            height: item ? item.implicitHeight : 0
             active: config.showMediaControls
-            source: "MediaControls.qml"
+            source: "LockMedia.qml"
+            opacity: lockScreenUi.unlocking ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 300 } }
+            Connections {
+                target: media.item
+                ignoreUnknownSignals: true
+                function onInteracted() {
+                    fadeoutTimer.restart();
+                }
+            }
         }
 
         QQC2.StackView {
@@ -227,9 +322,13 @@ Item {
             height: lockScreenRoot.height
             focus: true
             visible: opacity > 0
-            opacity: lockScreenRoot.uiVisible ? 1 : 0
+            opacity: lockScreenRoot.uiVisible && !lockScreenUi.unlocking ? 1 : 0
+            scale: lockScreenUi.unlocking ? 0.96 : 1
             Behavior on opacity {
                 NumberAnimation { duration: 360; easing.type: Easing.InOutQuad }
+            }
+            Behavior on scale {
+                NumberAnimation { duration: 400; easing.type: Easing.OutCubic }
             }
 
             initialItem: FocusScope {
@@ -274,13 +373,24 @@ Item {
                         ? "file://" + kscreenlocker_userImage.split("/").map(encodeURIComponent).join("/")
                         : ""
                     displayName: kscreenlocker_userName
+                    faceScanning: lockScreenUi.faceScanning
+                    faceRecognised: lockScreenUi.faceRecognised
                     needsPassword: !lockScreenUi.passwordless
                     capsLock: capsLockState.locked
                     placeholder: i18nd("plasma_shell_org.kde.plasma.desktop", "Password")
                     unlockText: i18nd("plasma_shell_org.kde.plasma.desktop", "Unlock")
                     notification: root.notification
                     hint: {
+                        if (lockScreenUi.faceRecognised) {
+                            return "";
+                        }
                         if (lockScreenUi.faceUnlock) {
+                            if (lockScreenUi.faceScanning) {
+                                return "Looking for you…";
+                            }
+                            if (lockScreenUi.faceMissed) {
+                                return "Face not recognised. Type your password";
+                            }
                             return "Look at the camera, or type your password";
                         }
                         const fingerprint = lockScreenUi.fingerprintReader
@@ -297,14 +407,15 @@ Item {
                     }
                     onSubmit: password => {
                         if (lockScreenUi.passwordless) {
-                            Qt.quit();
+                            lockScreenUi.finishUnlock(false);
                             return;
                         }
-                        if (!lockScreenRoot.uiVisible) {
+                        if (!lockScreenRoot.uiVisible || lockScreenUi.unlocking) {
                             return;
                         }
                         // move focus away first (works round QTBUG-55460)
                         mainBlock.forceActiveFocus();
+                        lockScreenUi.passwordSent = true;
                         authenticator.respond(password);
                     }
                 }
@@ -340,12 +451,24 @@ Item {
             }
         }
 
-        // battery, top right
-        Battery {
+        // Wi-Fi and battery, top right, like the top bar
+        Row {
+            id: status
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.margins: Kirigami.Units.gridUnit
-            opacity: mainStack.opacity
+            anchors.topMargin: Math.round(Kirigami.Units.gridUnit * 0.8)
+            anchors.rightMargin: Kirigami.Units.gridUnit
+            spacing: Math.round(Kirigami.Units.gridUnit * 0.7)
+            opacity: lockScreenUi.unlocking ? 0 : 0.92
+            Behavior on opacity { NumberAnimation { duration: 300 } }
+
+            Loader {
+                anchors.verticalCenter: parent.verticalCenter
+                source: "WifiStatus.qml"
+            }
+            Battery {
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
 
         // sleep and switch user, bottom right

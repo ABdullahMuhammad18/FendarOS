@@ -17,6 +17,9 @@ ColumnLayout {
     property string unlockText: "Log In"
     // "Other..." on the login screen: type a user name as well
     property bool askUserName: false
+    // face unlock: looking for the face / face known
+    property bool faceScanning: false
+    property bool faceRecognised: false
     property string userNamePlaceholder: "User name"
     readonly property alias userNameField: userName
     readonly property alias passwordField: pill
@@ -26,13 +29,23 @@ ColumnLayout {
 
     spacing: 0
 
-    Avatar {
+    Item {
         Layout.alignment: Qt.AlignHCenter
         Layout.preferredWidth: prompt.avatarSize
         Layout.preferredHeight: prompt.avatarSize
-        size: prompt.avatarSize
-        source: prompt.avatarSource
-        name: prompt.displayName
+
+        Avatar {
+            anchors.fill: parent
+            size: prompt.avatarSize
+            source: prompt.avatarSource
+            name: prompt.displayName
+        }
+        FaceRing {
+            anchors.centerIn: parent
+            size: prompt.avatarSize + Math.round(prompt.avatarSize * 0.16)
+            scanning: prompt.faceScanning
+            recognised: prompt.faceRecognised
+        }
     }
 
     Text {

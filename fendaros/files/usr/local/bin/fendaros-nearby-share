@@ -3,18 +3,33 @@
 #  - Android: Quick Share, built into the phone (Packet on this PC)
 #  - iPhone, iPad, Mac, Windows: LocalSend (free app on those devices too)
 # Starts both; if they are not installed yet, opens Welcome to install them.
+#   fendaros-nearby-share --login   at login (autostart): Packet only, hidden,
+#                                   so Android phones always see this PC
 set -u
 have() { flatpak info "$1" >/dev/null 2>&1; }
 PACKET=io.github.nozwock.Packet
 LOCALSEND=org.localsend.localsend_app
+
+packet_settings() {
+    # Fixed port (opened for the local network by FendarOS's firewall), visible, keep running in the background.
+    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet enable-static-port true >/dev/null 2>&1 || true
+    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet static-port-number 9300 >/dev/null 2>&1 || true
+    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet run-in-background true >/dev/null 2>&1 || true
+    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet device-visibility true >/dev/null 2>&1 || true
+}
+
+if [ "${1:-}" = "--login" ]; then
+    have "$PACKET" || exit 0
+    # already running (Packet started itself)
+    pgrep -u "$(id -u)" -f "io.github.nozwock.Packet|/app/bin/packet" >/dev/null 2>&1 && exit 0
+    packet_settings
+    exec flatpak run --command=packet "$PACKET" --background
+fi
 if ! have "$PACKET" && ! have "$LOCALSEND"; then
     exec /usr/local/bin/fendaros-welcome --page share
 fi
 if have "$PACKET"; then
-    # Fixed port (opened for the local network by FendarOS's firewall), keep running in the background.
-    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet enable-static-port true >/dev/null 2>&1 || true
-    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet static-port-number 9300 >/dev/null 2>&1 || true
-    flatpak run --command=gsettings "$PACKET" set io.github.nozwock.Packet run-in-background true >/dev/null 2>&1 || true
+    packet_settings
     setsid flatpak run "$PACKET" >/dev/null 2>&1 < /dev/null &
 fi
 if have "$LOCALSEND"; then
