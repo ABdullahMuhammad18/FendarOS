@@ -1,0 +1,60 @@
+#!/bin/bash
+# FendarOS update pop-ups (run by a timer for each signed-in user, and right
+# after an update is installed):
+#   - "FendarOS update ready (build N)" when a newer FendarOS is offered, with
+#     "Update now" (opens the App Store's updates);
+#   - "FendarOS updated to build N" once after an update, with "What's new"
+#     (opens Welcome on its What's new page).
+# The first time it runs (a new account or a new install) it says nothing.
+set -u
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/fendaros"
+mkdir -p "$STATE"
+SEEN="$STATE/seen-build"
+OFFERED="$STATE/offered-version"
+
+build="$(sed -n 's/^BUILD="\{0,1\}\([0-9]*\)"\{0,1\}$/\1/p' /etc/fendaros-release 2>/dev/null)"
+[[ -n "$build" ]] || exit 0
+
+pop() {   # pop ICON TITLE TEXT ACTION LABEL -> prints the action if clicked
+    command -v notify-send >/dev/null || return 0
+    timeout 1800 notify-send --app-name=FendarOS --icon="$1" --urgency=normal \
+        --action="$4=$5" "$2" "$3" 2>/dev/null
+}
+
+# Just updated?
+if [[ -f "$SEEN" ]]; then
+    seen="$(tr -dc '0-9' < "$SEEN")"
+    if [[ -n "$seen" && "$build" != "$seen" ]]; then
+        echo "$build" > "$SEEN"
+        ( choice="$(pop fendaros "FendarOS updated to build $build" \
+            "New: see what changed in this update." whatsnew "What's new")"
+          [[ "$choice" == whatsnew ]] && setsid /usr/local/bin/fendaros-welcome --page new >/dev/null 2>&1 < /dev/null & ) &
+    fi
+else
+    # First run for this account: quiet, unless FendarOS was just updated
+    # (an update in the last two days, to this build).
+    echo "$build" > "$SEEN"
+    last=/var/lib/fendaros/last-update
+    if [[ -f "$last" ]] && grep -qx "to=$build" "$last" && ! grep -qx "from=$build" "$last" \
+       && [[ -n "$(find "$last" -mmin -2880 2>/dev/null)" ]]; then
+        ( choice="$(pop fendaros "FendarOS updated to build $build" \
+            "New: see what changed in this update." whatsnew "What's new")"
+          [[ "$choice" == whatsnew ]] && setsid /usr/local/bin/fendaros-welcome --page new >/dev/null 2>&1 < /dev/null & ) &
+    fi
+fi
+
+# A newer FendarOS offered? (apt refreshes its lists by itself twice a day.)
+policy="$(LC_ALL=C apt-cache policy fendaros 2>/dev/null)"
+installed="$(sed -n 's/^ *Installed: //p' <<< "$policy")"
+candidate="$(sed -n 's/^ *Candidate: //p' <<< "$policy")"
+if [[ -n "$candidate" && "$candidate" != "(none)" && "$installed" != "(none)" && "$candidate" != "$installed" ]] \
+   && dpkg --compare-versions "$candidate" gt "$installed" \
+   && [[ "$(cat "$OFFERED" 2>/dev/null)" != "$candidate" ]]; then
+    echo "$candidate" > "$OFFERED"
+    new_build="${candidate##*.}"
+    choice="$(pop system-software-update "FendarOS update ready (build $new_build)" \
+        "A new version of FendarOS is ready to install." update "Update now")"
+    [[ "$choice" == update ]] && setsid plasma-discover --mode update >/dev/null 2>&1 < /dev/null &
+fi
+wait
+exit 0

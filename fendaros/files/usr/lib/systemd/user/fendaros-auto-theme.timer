@@ -1,0 +1,11 @@
+[Unit]
+Description=FendarOS: check light or dark every few minutes (Auto dark mode)
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=15s
+OnUnitActiveSec=5min
+AccuracySec=1min
+
+[Install]
+WantedBy=graphical-session.target

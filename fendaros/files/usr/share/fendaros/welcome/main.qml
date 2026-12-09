@@ -36,6 +36,7 @@ Kirigami.ApplicationWindow {
         { key: "share", title: "Share & mirror", icon: "folder-network" },
         { key: "keys", title: "Shortcuts & touchpad", icon: "input-touchpad" },
         { key: "apps", title: "Apps & updates", icon: "system-software-update" },
+        { key: "new", title: "What's new", icon: "emblem-favorite" },
         { key: "about", title: "About FendarOS", icon: "help-about" }
     ]
     property int current: Math.max(0, pages.findIndex(p => p.key === backend.startPage))
@@ -709,6 +710,33 @@ Kirigami.ApplicationWindow {
                                     QQC2.Button { text: "Open App Store"; icon.name: "plasmadiscover"; highlighted: true; onClicked: win.backend.open("plasma-discover") }
                                     QQC2.Button { text: "Check for updates"; icon.name: "system-software-update"; onClicked: win.backend.open("plasma-discover --mode update") }
                                 }
+                            }
+                        }
+                        //END
+
+                        //BEGIN what's new
+                        ColumnLayout {
+                            spacing: Kirigami.Units.gridUnit
+                            PageTitle {
+                                text: "What's new"
+                                subtitle: win.backend.build ? "In FendarOS " + win.backend.version + " build " + win.backend.build + ", the newest update." : "In the newest FendarOS update."
+                            }
+                            Card {
+                                Repeater {
+                                    model: win.backend.whatsNew
+                                    Bullet {
+                                        required property var modelData
+                                        icon: modelData.icon
+                                        text: "<b>" + modelData.title + "</b><br>" + modelData.text
+                                    }
+                                }
+                                QQC2.Label {
+                                    visible: win.backend.whatsNew.length === 0
+                                    text: "Nothing to show yet."
+                                }
+                            }
+                            RowLayout {
+                                QQC2.Button { text: "Check for updates"; icon.name: "system-software-update"; onClicked: win.backend.open("plasma-discover --mode update") }
                             }
                         }
                         //END

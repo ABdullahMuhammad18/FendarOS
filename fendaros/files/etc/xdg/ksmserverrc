@@ -1,0 +1,4 @@
+# FendarOS: Shut Down, Restart and Log Out in Start act at once, as on Windows.
+# The power button and Ctrl+Alt+Del still show the power screen with every choice.
+[General]
+confirmLogout=false

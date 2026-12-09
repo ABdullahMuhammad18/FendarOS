@@ -398,6 +398,8 @@ EOF
     systemctl enable fendaros-power.service >/dev/null 2>&1 || true
     # The signed FendarOS update source (from the fendaros package), switched on at start-up.
     systemctl enable fendaros-updates-source.service >/dev/null 2>&1 || true
+    # For every account: Auto dark mode, and pop-ups about updates.
+    systemctl --global enable fendaros-auto-theme.timer fendaros-update-notify.timer >/dev/null 2>&1 || true
     # Kernel and network hardening (files/etc/sysctl.d/90-fendaros.conf).
     if [[ $CHROOT -eq 0 ]]; then sysctl --system >/dev/null 2>&1 || true; fi
     ok "Firewall on, AppArmor on, kernel hardening, automatic security updates"
@@ -500,6 +502,28 @@ setup_live() {
         if grep -q '^userSwapChoices:' "$pc" && ! awk '/^userSwapChoices:/{f=1; next} f && /^[^ \t-]/{f=0} f && /- *suspend/{found=1} END{exit !found}' "$pc"; then
             sed -i '/^userSwapChoices:/a\    - suspend' "$pc"
         fi
+        # "Erase disk" makes two partitions, like C: and D: on Windows: the
+        # system (/) and Data (/home: your files), so the system can be
+        # reinstalled without touching your files. With "Encrypt", both are
+        # encrypted with the same password (typed once at start-up).
+        if ! grep -q '^partitionLayout:' "$pc"; then
+            cat >> "$pc" <<'LAYOUT'
+
+# FendarOS: system and Data (your files) on separate partitions.
+partitionLayout:
+    - name: "FendarOS"
+      filesystem: "unknown"
+      mountPoint: "/"
+      size: 40%
+      minSize: 25G
+      maxSize: 120G
+    - name: "Data"
+      filesystem: "unknown"
+      mountPoint: "/home"
+      size: 100%
+      minSize: 5G
+LAYOUT
+        fi
     fi
     ok "Installer branded"
 }
@@ -558,13 +582,29 @@ update_main() {
     WORK="$(mktemp -d /tmp/fendaros.XXXXXX)"
     VARIANT="$(sed -n 's/^VARIANT="\{0,1\}\([a-z]*\)"\{0,1\}$/\1/p' /etc/fendaros-release 2>/dev/null)"
     [[ "$VARIANT" == light ]] || VARIANT=dark
+    local from
+    from="$(sed -n 's/^BUILD="\{0,1\}\([0-9]*\)"\{0,1\}$/\1/p' /etc/fendaros-release 2>/dev/null)"
     install_files
     apply_default_colors
     setup_boot
     setup_performance
     setup_security
     /usr/local/sbin/fendaros-app-names
+    # For the "FendarOS updated" pop-up (fendaros-update-notify).
+    mkdir -p /var/lib/fendaros
+    printf 'from=%s\nto=%s\n' "$from" "$(cat "$HERE/BUILD" 2>/dev/null)" > /var/lib/fendaros/last-update
+    tell_users
     summary
+}
+
+# Signed-in users: pick up their new timers, and hear about the update now.
+tell_users() {
+    local u
+    for u in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $2}'); do
+        systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
+        systemctl --user -M "$u@" start fendaros-auto-theme.timer fendaros-update-notify.timer >/dev/null 2>&1 || true
+        systemctl --user -M "$u@" start --no-block fendaros-update-notify.service >/dev/null 2>&1 || true
+    done
 }
 
 main() {

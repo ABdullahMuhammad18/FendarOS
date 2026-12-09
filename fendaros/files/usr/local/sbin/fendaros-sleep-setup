@@ -3,7 +3,8 @@
 # swap space, and Secure Boot off — Linux blocks hibernation with Secure Boot
 # on), "Sleep" becomes "sleep, then hibernate after an hour on battery":
 # hibernating saves everything to the disk and uses no power at all. Where it
-# cannot, Sleep stays normal sleep. Runs at every start-up (fendaros-power.service).
+# cannot, Sleep stays normal sleep. Also: Low Power Mode by itself at 20 %.
+# Runs at every start-up (fendaros-power.service).
 set -u
 CONF=/etc/xdg/powerdevilrc
 can="$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspendThenHibernate 2>/dev/null | awk '{print $2}' | tr -d '"')"
@@ -14,5 +15,12 @@ mode=1   # 1 = sleep (suspend to RAM), 3 = sleep, then hibernate
     for profile in AC Battery LowBattery; do
         printf '[%s][SuspendAndShutdown]\nSleepMode=%s\n\n' "$profile" "$mode"
     done
+    # Low Power Mode by itself at 20 % on battery (and the low battery warning then), as on a Mac.
+    printf '[BatteryManagement]\nBatteryLowLevel=20\nBatteryCriticalLevel=5\n\n'
+    printf '[LowBattery][Performance]\nPowerProfile=power-saver\n\n'
+    # and back to normal when you plug in (Plasma does not undo it by itself)
+    printf '[AC][Performance]\nPowerProfile=balanced\n\n'
+    # (keep the screen brightness you chose; Plasma would drop it to 30 % here)
+    printf '[LowBattery][Display]\nUseProfileSpecificDisplayBrightness=false\n\n'
 } > "$CONF.new" && mv "$CONF.new" "$CONF"
 echo "sleep mode: $([[ $mode == 3 ]] && echo "sleep, then hibernate" || echo "sleep") (CanSuspendThenHibernate=${can:-unknown})"

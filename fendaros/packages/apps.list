@@ -21,6 +21,12 @@ network-manager-openvpn
 # wireguard-tools: WireGuard connections in Wi-Fi settings
 wireguard-tools
 
+# Backups
+# deja-dup: "Backups": copies of your files to a USB drive, another disk or a network folder, on a schedule
+!deja-dup
+# libnotify-bin: notify-send, for FendarOS's update pop-ups
+!libnotify-bin
+
 # Camera
 # gnome-snapshot: "Camera": photos and videos with the built-in camera (also reads QR codes)
 !gnome-snapshot

@@ -1,0 +1,8 @@
+[Unit]
+Description=FendarOS: light by day, dark at night (Auto dark mode)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/fendaros-auto-theme tick

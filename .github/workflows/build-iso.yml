@@ -82,6 +82,13 @@ jobs:
             for f in FaceRing LockMedia WifiStatus; do test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/$f.qml; done && test -f /usr/share/sddm/themes/fendaros/FaceRing.qml   # lock screen: face ring, now playing, Wi-Fi
             dpkg -s gnome-snapshot >/dev/null && grep -q "^Name=Camera" /usr/local/share/applications/org.gnome.Snapshot.desktop   # Camera app
             grep -q "nearby-share --login" /etc/xdg/autostart/fendaros-quickshare.desktop   # Quick Share at login
+            test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockBattery.qml && test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/BatteryGlyph.qml   # lock screen battery
+            grep -q "^GRUB_TIMEOUT_STYLE=hidden" /etc/default/grub.d/fendaros.cfg && grep -q "^confirmLogout=false" /etc/xdg/ksmserverrc && grep -q "^DefaultTimeoutStopSec=10s" /etc/systemd/system.conf.d/90-fendaros.conf   # faster start and shut down
+            test -f /usr/share/kwin/scripts/kzones/metadata.json && grep -q "^kzonesEnabled=true" /etc/xdg/kwinrc   # snap layouts
+            dpkg -s deja-dup libnotify-bin >/dev/null && grep -q "^Name=Backups" /usr/local/share/applications/org.gnome.DejaDup.desktop   # Backups, pop-ups
+            test -L /etc/systemd/user/graphical-session.target.wants/fendaros-auto-theme.timer && test -L /etc/systemd/user/graphical-session.target.wants/fendaros-update-notify.timer   # Auto dark mode, update pop-ups
+            test -x /usr/local/bin/fendaros-auto-theme && test -s /usr/share/fendaros/whats-new.txt   # Auto dark mode, What's new
+            grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
             grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml   # survives updates
@@ -189,7 +196,11 @@ jobs:
           done
           grep -q '^/live/vmlinuz' iso-files.txt || { echo "::error::no kernel in /live"; exit 1; }
           xorriso -osirrox on -indev "$ISO" -extract /live/filesystem.squashfs fs.squashfs >/dev/null 2>&1
-          unsquashfs -l fs.squashfs > fs-files.txt; rm -f fs.squashfs
+          unsquashfs -l fs.squashfs > fs-files.txt
+          # the installer's "Erase disk" plan: system (/) and Data (/home)
+          unsquashfs -cat fs.squashfs etc/calamares/modules/partition.conf > partition.conf
+          python3 -c "import yaml; d = yaml.safe_load(open('partition.conf')); l = d['partitionLayout']; assert [p['mountPoint'] for p in l] == ['/', '/home'], l; assert d['initialSwapChoice'] == 'suspend'; print('installer layout:', l)"
+          rm -f fs.squashfs
           for f in usr/lib/fendaros/setup.sh usr/share/plymouth/themes/fendaros/fendaros.script usr/share/aurorae/themes/MacTahoe-Dark \
                    usr/local/bin/linux-enable-ir-emitter usr/share/plasma/look-and-feel/org.fendaros.desktop/metadata.json \
                    etc/calamares/branding/fendaros/branding.desc boot/grub/themes/fendaros/theme.txt usr/bin/wine usr/bin/virt-manager; do
@@ -213,7 +224,7 @@ jobs:
           echo "ISO structure OK"
           CHECK
           docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -c '
-            apt-get update -qq && apt-get install -y -qq --no-install-recommends xorriso squashfs-tools >/dev/null
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends xorriso squashfs-tools python3 python3-yaml >/dev/null
             bash -euo pipefail check-iso.sh'
       - name: Boot test (live desktop + UEFI boot menu)
         run: |
@@ -330,7 +341,7 @@ jobs:
         with:
           name: fendaros-deb
           path: deb
-      - name: Sign and publish the update source (the "apt" branch)
+      - name: Sign and publish the update source (the "updates" release and the "apt" branch)
         env:
           FENDAROS_KEY_PASSPHRASE: ${{ secrets.FENDAROS_KEY_PASSPHRASE }}
           GH_TOKEN: ${{ github.token }}
@@ -340,7 +351,9 @@ jobs:
           export GNUPGHOME="$RUNNER_TEMP/gnupg"
           packaging/signing-key.sh site "$RUNNER_TEMP/keyring.gpg"
           packaging/make-repo.sh site deb/fendaros_*.deb
+          packaging/make-flat.sh "$RUNNER_TEMP/flat" deb/fendaros_*.deb
           rm -rf "$GNUPGHOME"
+          packaging/publish-flat.sh "$RUNNER_TEMP/flat"
           packaging/publish-site.sh site "FendarOS $(tr -d '[:space:]' < VERSION) build ${{ github.run_number }}"
       - name: Check that a FendarOS system sees the update
         run: |
@@ -348,13 +361,20 @@ jobs:
             apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl gpg >/dev/null
             base=https://raw.githubusercontent.com/${{ github.repository }}/apt
             curl -fsSL "$base/key/fendaros-archive-keyring.asc" | gpg --dearmor -o /usr/share/keyrings/fendaros-archive-keyring.gpg
-            cp packaging/fendaros.sources /etc/apt/sources.list.d/
             want="$(tr -d "[:space:]" < VERSION).${{ github.run_number }}"
-            for i in $(seq 1 20); do
+            offered() {
               apt-get update -qq 2>&1 | tail -3
               got="$(apt-cache policy fendaros | sed -n "s/^ *Candidate: //p")"
               echo "offered: ${got:-nothing}"
-              [ "$got" = "$want" ] && { echo "update source OK: fendaros $got, signature checked"; exit 0; }
-              sleep 30
-            done
-            echo "::error::the update source does not offer fendaros $want"; exit 1'
+              [ "$got" = "$want" ]
+            }
+            # the "updates" release alone (the first entry): must be fresh at once
+            awk "BEGIN{RS=\"\"} /releases\/download/ {print; exit}" packaging/fendaros.sources > /etc/apt/sources.list.d/fendaros.sources
+            cat /etc/apt/sources.list.d/fendaros.sources
+            ok=0; for i in 1 2 3; do offered && { ok=1; break; }; sleep 10; done
+            [ $ok = 1 ] || { echo "::error::the updates release does not offer fendaros $want"; exit 1; }
+            echo "updates release OK: fendaros $want, signature checked"
+            # both places together, as on a FendarOS PC
+            cp packaging/fendaros.sources /etc/apt/sources.list.d/fendaros.sources
+            offered || { echo "::error::the full update source does not offer fendaros $want"; exit 1; }
+            echo "update source OK"'

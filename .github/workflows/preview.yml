@@ -43,6 +43,7 @@ jobs:
           docker run --privileged --rm -v "$GITHUB_WORKSPACE:/work" -w /work debian:trixie bash -euo pipefail -c '
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends ca-certificates sudo >/dev/null
+            echo 900 > fendaros/BUILD   # a build number, for the update pop-up test
             bash fendaros/setup.sh --no-face --no-windows --no-vm > preview/setup.log 2>&1 || { tail -80 preview/setup.log; exit 1; }
             tail -25 preview/setup.log
             # the same checks as the install test (build-iso.yml)
@@ -53,6 +54,13 @@ jobs:
             for f in FaceRing LockMedia WifiStatus; do test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/$f.qml; done && test -f /usr/share/sddm/themes/fendaros/FaceRing.qml   # lock screen: face ring, now playing, Wi-Fi
             dpkg -s gnome-snapshot >/dev/null && grep -q "^Name=Camera" /usr/local/share/applications/org.gnome.Snapshot.desktop   # Camera app
             grep -q "nearby-share --login" /etc/xdg/autostart/fendaros-quickshare.desktop   # Quick Share at login
+            test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockBattery.qml && test -f /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/BatteryGlyph.qml   # lock screen battery
+            grep -q "^GRUB_TIMEOUT_STYLE=hidden" /etc/default/grub.d/fendaros.cfg && grep -q "^confirmLogout=false" /etc/xdg/ksmserverrc && grep -q "^DefaultTimeoutStopSec=10s" /etc/systemd/system.conf.d/90-fendaros.conf   # faster start and shut down
+            test -f /usr/share/kwin/scripts/kzones/metadata.json && grep -q "^kzonesEnabled=true" /etc/xdg/kwinrc   # snap layouts
+            dpkg -s deja-dup libnotify-bin >/dev/null && grep -q "^Name=Backups" /usr/local/share/applications/org.gnome.DejaDup.desktop   # Backups, pop-ups
+            test -L /etc/systemd/user/graphical-session.target.wants/fendaros-auto-theme.timer && test -L /etc/systemd/user/graphical-session.target.wants/fendaros-update-notify.timer   # Auto dark mode, update pop-ups
+            test -x /usr/local/bin/fendaros-auto-theme && test -s /usr/share/fendaros/whats-new.txt   # Auto dark mode, What's new
+            grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
             grep -q "FendarOS lock screen" /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreenUi.qml

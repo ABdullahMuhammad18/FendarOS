@@ -43,6 +43,7 @@ org.kde.kwalletmanager5|Wallet|kwalletmanager|Wallet Manager;KWalletManager
 org.keepassxc.KeePassXC|Passwords||KeePassXC
 fr.romainvigier.MetadataCleaner|Metadata Cleaner||
 org.gnome.Snapshot|Camera||Snapshot;Webcam
+org.gnome.DejaDup|Backups||Deja Dup;Time Machine;Restore
 timeshift-gtk|System Restore||Timeshift
 org.bleachbit.BleachBit|Cleaner||BleachBit
 bleachbit|Cleaner||BleachBit

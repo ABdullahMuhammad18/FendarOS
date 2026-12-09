@@ -34,6 +34,8 @@ Item {
     property bool mirroring: false
     property bool iconsHidden: false
     property bool keyboardOn: false
+    // Dark Mode follows the sun (fendaros-auto-theme)
+    property bool autoDark: true
 
     // Runs FendarOS's tools (theme switch, screenshot, mirroring...).
     P5Support.DataSource {
@@ -46,6 +48,8 @@ Item {
                 cc.mirroring = out === "on";
             } else if (source.endsWith("fendaros-desktop-icons status")) {
                 cc.iconsHidden = out === "hidden";
+            } else if (source.endsWith("fendaros-auto-theme status")) {
+                cc.autoDark = out === "auto";
             } else if (source.endsWith("fendaros-keyboard status")) {
                 cc.keyboardOn = out === "on";
             }
@@ -58,6 +62,7 @@ Item {
         run.command("/usr/local/bin/fendaros-mirroring status");
         run.command("/usr/local/bin/fendaros-desktop-icons status");
         run.command("/usr/local/bin/fendaros-keyboard status");
+        run.command("/usr/local/bin/fendaros-auto-theme status");
     }
     Timer {
         id: refreshSoon
@@ -114,7 +119,17 @@ Item {
                         label: "Dark Mode"
                         drawnSymbol: "contrast"
                         checked: cc.dark
-                        onClicked: run.command("/usr/local/bin/fendaros-apply-theme " + (cc.dark ? "--light" : "--dark"))
+                        // tap: dark or light by hand; "Auto": light by day, dark from sunset
+                        pill: "Auto"
+                        pillOn: cc.autoDark
+                        onClicked: {
+                            cc.autoDark = false;
+                            run.command("/usr/local/bin/fendaros-auto-theme toggle");
+                        }
+                        onPillClicked: {
+                            cc.autoDark = true;
+                            run.command("/usr/local/bin/fendaros-auto-theme auto");
+                        }
                     }
                     SmallTile {
                         Layout.preferredWidth: (cc.half - cc.gap) / 2

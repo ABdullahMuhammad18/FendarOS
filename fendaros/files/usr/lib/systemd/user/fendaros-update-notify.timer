@@ -1,0 +1,11 @@
+[Unit]
+Description=FendarOS: look for updates to tell you about, every hour
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=90s
+OnUnitInactiveSec=1h
+AccuracySec=2min
+
+[Install]
+WantedBy=graphical-session.target

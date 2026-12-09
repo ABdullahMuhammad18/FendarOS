@@ -470,8 +470,9 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 source: "WifiStatus.qml"
             }
-            Battery {
+            Loader {
                 anchors.verticalCenter: parent.verticalCenter
+                source: "LockBattery.qml"
             }
         }
 

@@ -1,5 +1,14 @@
 # FendarOS updates: new versions of FendarOS's own parts (look, tools, settings).
-# Only packages signed with FendarOS's key are accepted.
+# Only packages signed with FendarOS's key are accepted. The same updates are
+# offered from two places; apt takes the newest it finds.
+
+# The "updates" release (always fresh)
+Types: deb
+URIs: https://github.com/ABdullahMuhammad18/FendarOS/releases/download/updates/
+Suites: ./
+Signed-By: /usr/share/keyrings/fendaros-archive-keyring.gpg
+
+# The "apt" branch
 Types: deb
 URIs: https://raw.githubusercontent.com/ABdullahMuhammad18/FendarOS/apt
 Suites: stable

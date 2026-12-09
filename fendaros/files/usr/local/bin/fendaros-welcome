@@ -3,7 +3,7 @@
 
     fendaros-welcome               open it
     fendaros-welcome --first-run   open it once, at the first login (not in the live session)
-    fendaros-welcome --page NAME   open on a page (picture, look, face, windows, privacy, share, keys, apps, about)
+    fendaros-welcome --page NAME   open on a page (picture, look, face, windows, privacy, share, keys, apps, new, about)
 
 The window is QML (/usr/share/fendaros/welcome/main.qml); this file is the small
 backend behind its buttons. Without PyQt6 the simple dialog version runs instead.
@@ -211,6 +211,35 @@ class Backend(QObject):
         except OSError:
             pass
         return "1.0"
+
+    @pyqtProperty(str, constant=True)
+    def build(self):
+        try:
+            with open("/etc/fendaros-release") as f:
+                for line in f:
+                    if line.startswith("BUILD="):
+                        return line.split("=", 1)[1].strip().strip('"')
+        except OSError:
+            pass
+        return ""
+
+    @pyqtProperty("QVariantList", constant=True)
+    def whatsNew(self):
+        """The newest changes, from /usr/share/fendaros/whats-new.txt
+        (lines "icon | title | text"; # starts a comment)."""
+        items = []
+        try:
+            with open("/usr/share/fendaros/whats-new.txt", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = [p.strip() for p in line.split("|", 2)]
+                    if len(parts) == 3:
+                        items.append({"icon": parts[0], "title": parts[1], "text": parts[2]})
+        except OSError:
+            pass
+        return items
 
     @pyqtProperty(str, constant=True)
     def startPage(self):

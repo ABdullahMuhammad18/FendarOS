@@ -172,13 +172,48 @@ if command -v fendaros-welcome >/dev/null; then
     sleep 8
     shot 40-welcome
     kill $p 2>/dev/null; sleep 1
-    for page in privacy share; do
+    for page in privacy share new; do
         fendaros-welcome --page "$page" > "$OUT/app-welcome-$page.log" 2>&1 &
         p=$!
         sleep 7
         shot "41-welcome-$page"
         kill $p 2>/dev/null; sleep 1
     done
+fi
+
+step "Snap layouts: drag a window to the top"
+{ echo "kzones loaded: $(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded kzones 2>&1)"
+  echo "auto dark mode: $(fendaros-auto-theme status) / $(fendaros-auto-theme times)"
+  systemctl --user list-timers --all 2>&1 | grep -i fendaros
+  for f in /etc/xdg/autostart/*; do case "${f,,}" in *deja*|*quickshare*) echo "$f";; esac; done
+  grep -h -i "OnlyShowIn\|^Exec" /etc/xdg/autostart/*DejaDup* 2>/dev/null
+} > "$OUT/new-features.txt" 2>&1
+cat "$OUT/new-features.txt"
+kwrite > "$OUT/app-snap.log" 2>&1 &
+p=$!
+sleep 8
+wid="$(xdotool search --onlyvisible --class kwrite 2>/dev/null | head -1)"
+if [[ -n "$wid" ]]; then
+    xdotool windowsize "$wid" 900 600; xdotool windowmove "$wid" 400 300; sleep 1
+    eval "$(xdotool getwindowgeometry --shell "$wid")"
+    xdotool mousemove $((X + WIDTH / 2)) $((Y - 12)); sleep 0.4
+    xdotool mousedown 1; sleep 0.4
+    for yy in 280 220 160 100 50 20 6 2; do xdotool mousemove 960 "$yy"; sleep 0.15; done
+    sleep 1.2
+    shot 18-snap-layouts
+    xdotool mousemove 960 120; sleep 0.6
+    shot 18b-snap-layouts-pick
+    xdotool mouseup 1; sleep 1.5
+    shot 18c-snapped
+fi
+kill $p 2>/dev/null; sleep 1
+
+step "Update pop-up (pretend FendarOS was just updated)"
+if grep -q '^BUILD="[0-9]' /etc/fendaros-release; then
+    mkdir -p "$HOME/.local/state/fendaros"; echo 1 > "$HOME/.local/state/fendaros/seen-build"
+    fendaros-update-notify > "$OUT/update-notify.log" 2>&1 &
+    sleep 3
+    shot 19-update-popup
 fi
 
 step "Shortcut configuration"

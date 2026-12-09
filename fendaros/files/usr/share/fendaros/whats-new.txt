@@ -1,0 +1,10 @@
+# What's new in the newest FendarOS update: shown in Welcome → What's new.
+# One change per line: icon | title | text
+system-reboot | Faster start-up and shut-down | The boot menu is hidden (hold Esc while the PC starts to see it), there is no second loading screen after you sign in, and Shut Down and Restart in Start act at once. A program that hangs can no longer hold up shut-down for more than 10 seconds.
+preferences-system-windows | Snap layouts | Drag a window to the top of the screen and drop it on a spot in a layout: halves, thirds, quarters and more. Win+Z shows the zones of the layout you use.
+org.gnome.DejaDup | Backups | The new Backups app copies your files to a USB drive, another disk or a network folder, by itself on a schedule, and brings back older versions when you need them.
+weather-clear-night | Auto dark mode | Light by day, dark from sunset, worked out from your time zone. In Control Center, tap Auto under Dark Mode to switch it on or off.
+battery-low | Low Power Mode at 20% | On battery, the PC switches to power saving by itself at 20% (with a low battery warning), and back to normal when you plug in.
+system-software-update | Update pop-ups | A pop-up tells you when a FendarOS update is ready, and shows this page after it is installed. Updates also reach your PC sooner now.
+battery | Lock screen battery | The lock screen shows the battery like the top bar: the percentage, a bolt while charging, red when low.
+drive-harddisk | System and Data | New installs with "Erase disk" put your files on their own Data partition, so the system can be reinstalled without touching them.

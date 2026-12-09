@@ -18,6 +18,8 @@ minimizeallEnabled=true
 fendarosgesturesEnabled=true
 # Volume and brightness pop-ups just above the dock
 fendarososdEnabled=true
+# Snap layouts (KZones): drag a window to the top of the screen to pick a layout, or press Win+Z
+kzonesEnabled=true
 
 [Effect-blur]
 BlurStrength=12
@@ -39,3 +41,15 @@ VirtualKeyboardEnabled=true
 
 [Input]
 TabletMode=auto
+
+# Snap layouts, as on Windows 11: drag a window to the top edge and drop it on a
+# spot of a layout; Win+Z shows the zones of the current layout.
+[Script-kzones]
+enableZoneSelector=true
+zoneSelectorTriggerDistance=1
+enableZoneOverlay=true
+zoneOverlayShowWhen=1
+enableEdgeSnapping=false
+rememberWindowGeometries=true
+showOsdMessages=false
+layoutsJson=[{"name":"Halves","padding":6,"zones":[{"x":0,"y":0,"width":50,"height":100},{"x":50,"y":0,"width":50,"height":100}]},{"name":"Two thirds and one third","padding":6,"zones":[{"x":0,"y":0,"width":67,"height":100},{"x":67,"y":0,"width":33,"height":100}]},{"name":"Thirds","padding":6,"zones":[{"x":0,"y":0,"width":33,"height":100},{"x":33,"y":0,"width":34,"height":100},{"x":67,"y":0,"width":33,"height":100}]},{"name":"Half and two quarters","padding":6,"zones":[{"x":0,"y":0,"width":50,"height":100},{"x":50,"y":0,"width":50,"height":50},{"x":50,"y":50,"width":50,"height":50}]},{"name":"Quarters","padding":6,"zones":[{"x":0,"y":0,"width":50,"height":50},{"x":50,"y":0,"width":50,"height":50},{"x":0,"y":50,"width":50,"height":50},{"x":50,"y":50,"width":50,"height":50}]}]

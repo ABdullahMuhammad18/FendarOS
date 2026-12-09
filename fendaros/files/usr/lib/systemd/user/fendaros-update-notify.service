@@ -1,0 +1,9 @@
+[Unit]
+Description=FendarOS: tell me about updates (ready to install, and what's new)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/fendaros-update-notify
+TimeoutStartSec=40min
