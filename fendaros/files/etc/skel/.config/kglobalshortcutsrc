@@ -15,6 +15,9 @@ stop current activity=none,Meta+S,Stop Current Activity
 [services][org.kde.dolphin.desktop]
 _launch=Meta+E
 
+[services][fendaros-assistant.desktop]
+_launch=Meta+C
+
 [services][systemsettings.desktop]
 _launch=Meta+I
 

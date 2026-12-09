@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [ { "Name": "FendarOS" } ],
+        "Category": "Utilities",
+        "Description": "Tells FendarOS Screen Time which app you are using",
+        "EnabledByDefault": true,
+        "Id": "fendarosscreentime",
+        "License": "GPL-3.0-or-later",
+        "Name": "FendarOS Screen Time"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

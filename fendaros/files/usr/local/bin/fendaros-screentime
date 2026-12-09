@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""FendarOS Screen Time: how long you used each app today and this week.
+
+    fendaros-screentime          open it (Today)
+    fendaros-screentime --week   open it on This week
+
+The numbers come from the Screen Time service (fendaros-screentimed), kept on
+this PC in ~/.local/share/fendaros/screentime.
+"""
+import configparser
+import datetime as dt
+import glob
+import json
+import os
+import subprocess
+import sys
+
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "fendaros", "screentime")
+QML = os.environ.get("FENDAROS_SCREENTIME_QML", "/usr/share/fendaros/screentime/main.qml")
+APP_DIRS = [os.path.expanduser("~/.local/share/applications"), "/usr/local/share/applications",
+            "/usr/share/applications", os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+            "/var/lib/flatpak/exports/share/applications"]
+
+
+def load(day):
+    try:
+        with open(os.path.join(DATA, f"{day.isoformat()}.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    hours = (data.get("hours") or []) + [0] * 24
+    return {"apps": data.get("apps") or {}, "hours": hours[:24]}
+
+
+class Apps:
+    """Names and icons of apps, from their .desktop files."""
+
+    def __init__(self):
+        self.by_id = {}
+        self.by_class = {}
+        for d in APP_DIRS:
+            for path in glob.glob(os.path.join(d, "*.desktop")):
+                app_id = os.path.basename(path)[:-8]
+                if app_id in self.by_id:
+                    continue        # the first folder wins (FendarOS's simple names first)
+                cp = configparser.RawConfigParser(strict=False, interpolation=None)
+                try:
+                    cp.read(path, encoding="utf-8")
+                    entry = cp["Desktop Entry"]
+                except (configparser.Error, KeyError, UnicodeDecodeError):
+                    continue
+                info = (entry.get("Name", app_id), entry.get("Icon", "application-x-executable"))
+                self.by_id[app_id] = info
+                wm = entry.get("StartupWMClass", "")
+                if wm:
+                    self.by_class.setdefault(wm.lower(), info)
+
+    def info(self, app_id):
+        if app_id in self.by_id:
+            return self.by_id[app_id]
+        low = app_id.lower()
+        if low in self.by_class:
+            return self.by_class[low]
+        for key, info in self.by_id.items():
+            if key.lower() == low or key.lower().endswith("." + low):
+                return info
+        return (app_id.split(".")[-1].replace("-", " ").title() or "Other", "application-x-executable")
+
+
+def summary(apps_seconds, names):
+    total = sum(apps_seconds.values()) or 1
+    rows = []
+    for app_id, secs in sorted(apps_seconds.items(), key=lambda kv: -kv[1]):
+        if secs < 30:
+            continue
+        name, icon = names.info(app_id)
+        rows.append({"name": name, "icon": icon, "seconds": int(secs), "share": secs / total})
+    # the same app can come under two ids: merge by name
+    merged = {}
+    for r in rows:
+        m = merged.setdefault(r["name"], dict(r, seconds=0, share=0))
+        m["seconds"] += r["seconds"]
+        m["share"] += r["share"]
+    return sorted(merged.values(), key=lambda r: -r["seconds"])[:12]
+
+
+def snapshot():
+    # ask the service to save what it has so far (starts it if needed)
+    subprocess.run(["busctl", "--user", "call", "org.fendaros.ScreenTime", "/org/fendaros/ScreenTime",
+                    "org.fendaros.ScreenTime", "Today"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    names = Apps()
+    today = dt.date.today()
+    t = load(today)
+    monday = today - dt.timedelta(days=today.weekday())
+    week_apps = {}
+    days = []
+    for i in range(7):
+        d = monday + dt.timedelta(days=i)
+        data = load(d) if d <= today else {"apps": {}, "hours": [0] * 24}
+        secs = sum(data["apps"].values())
+        days.append({"label": d.strftime("%a"), "seconds": int(secs), "today": d == today, "future": d > today})
+        for k, v in data["apps"].items():
+            week_apps[k] = week_apps.get(k, 0) + v
+    last_monday = monday - dt.timedelta(days=7)
+    last_week = sum(sum(load(last_monday + dt.timedelta(days=i))["apps"].values()) for i in range(7))
+    week_total = sum(d["seconds"] for d in days)
+    days_so_far = today.weekday() + 1
+    return {
+        "today": {"total": int(sum(t["apps"].values())), "hours": [int(h) for h in t["hours"]],
+                  "apps": summary(t["apps"], names)},
+        "week": {"total": week_total, "average": int(week_total / days_so_far), "days": days,
+                 "apps": summary(week_apps, names),
+                 "lastWeekAverage": int(last_week / 7)},
+    }
+
+
+def main():
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+    from PyQt6.QtCore import QObject, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+    from PyQt6.QtGui import QIcon
+    from PyQt6.QtQml import QQmlApplicationEngine
+    from PyQt6.QtWidgets import QApplication
+
+    class Backend(QObject):
+        changed = pyqtSignal()
+
+        def __init__(self):
+            super().__init__()
+            self._data = snapshot()
+
+        @pyqtProperty("QVariantMap", notify=changed)
+        def data(self):
+            return self._data
+
+        @pyqtProperty(bool, constant=True)
+        def startOnWeek(self):
+            return "--week" in sys.argv
+
+        @pyqtSlot()
+        def refresh(self):
+            self._data = snapshot()
+            self.changed.emit()
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("fendaros-screentime")
+    app.setApplicationDisplayName("Screen Time")
+    app.setDesktopFileName("fendaros-screentime")
+    app.setWindowIcon(QIcon.fromTheme("fendaros-screentime"))
+    engine = QQmlApplicationEngine()
+    backend = Backend()
+    engine.setInitialProperties({"backend": backend})
+    engine.load(QUrl.fromLocalFile(QML))
+    if not engine.rootObjects():
+        return 1
+    return app.exec()
+
+
+if __name__ == "__main__":
+    if "--print" in sys.argv:
+        print(json.dumps(snapshot(), indent=1))
+        sys.exit(0)
+    sys.exit(main())

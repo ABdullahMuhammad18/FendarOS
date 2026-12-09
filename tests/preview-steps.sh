@@ -201,8 +201,11 @@ if [[ -n "$wid" ]]; then
     for yy in 280 220 160 100 50 20 6 2; do xdotool mousemove 960 "$yy"; sleep 0.15; done
     sleep 1.2
     shot 18-snap-layouts
-    xdotool mousemove 960 120; sleep 0.6
+    # the layouts bar peeks out at the top; on it, it opens: drop on a zone
+    for yy in 20 30 38; do xdotool mousemove 960 "$yy"; sleep 0.3; done
+    sleep 0.8
     shot 18b-snap-layouts-pick
+    xdotool mousemove 900 70; sleep 0.8
     xdotool mouseup 1; sleep 1.5
     shot 18c-snapped
 fi
@@ -215,6 +218,93 @@ if grep -q '^BUILD="[0-9]' /etc/fendaros-release; then
     sleep 3
     shot 19-update-popup
 fi
+
+step "Birthday: the lock screen greets you, then the celebration"
+mkdir -p "$HOME/.config/fendaros"
+printf 'name=Alex Morgan\nbirthday=1998-%s\n' "$(date +%m-%d)" > "$HOME/.config/fendaros/me"
+fendaros-birthday status > "$OUT/birthday.txt" 2>&1
+mkdir -p "$HOME/.local/state/fendaros"; date +%Y > "$HOME/.local/state/fendaros/birthday-celebrated"   # check: only the lock screen mark
+fendaros-birthday check >> "$OUT/birthday.txt" 2>&1
+ls -l "$HOME/.cache/fendaros/" >> "$OUT/birthday.txt" 2>&1
+cat "$OUT/birthday.txt"
+"$GREET" --testing > "$OUT/lock-birthday.log" 2>&1 &
+p=$!
+sleep 7
+shot 05-lock-birthday
+kill $p 2>/dev/null; sleep 1
+fendaros-birthday celebrate > "$OUT/celebrate.log" 2>&1 &
+p=$!
+sleep 1.6
+shot 06a-birthday-hello
+sleep 3
+shot 06b-birthday-cake
+xdotool key space
+sleep 2.4
+shot 06c-birthday-party
+sleep 3
+shot 06d-birthday-party-later
+xdotool key space; sleep 1.5
+if kill -0 $p 2>/dev/null; then echo "celebration still open after Thank you" | tee -a "$OUT/birthday.txt"; kill $p; fi
+rm -f "$HOME/.config/fendaros/me" "$HOME/.cache/fendaros/birthday-today.png" "$HOME/.local/state/fendaros/birthday-celebrated"
+
+step "Screen Time"
+# last week and the days before today, made up; today is counted live
+python3 - <<'PY'
+import datetime as dt, json, os, random
+d = os.path.expanduser("~/.local/share/fendaros/screentime"); os.makedirs(d, exist_ok=True)
+today = dt.date.today()
+apps = {"firefox": 5400, "org.kde.konsole": 2400, "org.kde.dolphin": 1300, "libreoffice-writer": 3100, "org.kde.kwrite": 600}
+for back in range(1, 10):
+    day = today - dt.timedelta(days=back)
+    f = os.path.join(d, f"{day.isoformat()}.json")
+    if not os.path.exists(f):
+        k = random.uniform(0.4, 1.3)
+        hours = [0] * 24
+        for h in range(9, 22): hours[h] = int(random.uniform(600, 3000) * k)
+        json.dump({"apps": {a: int(v * k) for a, v in apps.items()}, "hours": hours}, open(f, "w"))
+PY
+busctl --user call org.fendaros.ScreenTime /org/fendaros/ScreenTime org.fendaros.ScreenTime Today > "$OUT/screentime-today.txt" 2>&1
+fendaros-screentime --print >> "$OUT/screentime-today.txt" 2>&1
+head -c 600 "$OUT/screentime-today.txt"; echo
+fendaros-screentime > "$OUT/screentime.log" 2>&1 &
+p=$!
+sleep 6
+shot 21-screen-time
+xdotool key ctrl+Tab 2>/dev/null; sleep 0.5
+kill $p 2>/dev/null
+fendaros-screentime --week > "$OUT/screentime-week.log" 2>&1 &
+p=$!
+sleep 6
+shot 21b-screen-time-week
+kill $p 2>/dev/null; sleep 1
+
+step "Assistant (Win+C): first start, the download, then questions"
+fendaros-assistant > "$OUT/assistant-window.log" 2>&1 &
+p=$!
+sleep 6
+shot 22a-assistant-first-start
+kill $p 2>/dev/null; sleep 1
+mkdir -p "$HOME/.config/fendaros"; printf '[assistant]\nmodel = quick\n' > "$HOME/.config/fendaros/assistant.conf"
+{ echo "== checksums"; fendaros-assistant --checksums
+  echo "== download"; time timeout 1500 fendaros-assistant --download 2>&1 | tr '\r' '\n' | tail -n 3
+  echo "== status"; fendaros-assistant --status
+  srv="$(find "$HOME/.local/share/fendaros/assistant" -name llama-server -type f | head -1)"
+  echo "== engine: $srv"; ldd "$srv" | grep -i "not found"; "$srv" --version 2>&1 | tail -n 3
+  echo "== questions"
+  timeout 1200 fendaros-assistant --ask "Hi! Who are you and what can you do? ;; What is 18% of 3,450? ;; Set a timer for 2 minutes ;; How is my battery? ;; Open the text editor ;; Remind me at 17:30 to call home"
+  echo "== timers"; systemctl --user list-timers --all 2>&1 | grep -i "fendaros-\(timer\|reminder\)"
+  echo "== engine log"; tail -n 25 "$HOME/.local/share/fendaros/assistant/server.log"
+} > "$OUT/assistant.txt" 2>&1
+cat "$OUT/assistant.txt"
+pkill -f kwrite 2>/dev/null
+fendaros-assistant > "$OUT/assistant-window2.log" 2>&1 &
+p=$!
+sleep 8
+shot 22b-assistant-ready
+xdotool type --delay 40 "What is 18% of 3,450?"; xdotool key Return
+sleep 90
+shot 22c-assistant-answer
+kill $p 2>/dev/null; sleep 1
 
 step "Shortcut configuration"
 { echo "== kglobalshortcutsrc"; cat "$HOME/.config/kglobalshortcutsrc" 2>/dev/null; } > "$OUT/shortcuts.txt"

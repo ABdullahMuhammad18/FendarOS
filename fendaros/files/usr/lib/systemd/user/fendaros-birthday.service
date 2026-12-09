@@ -1,0 +1,9 @@
+[Unit]
+Description=FendarOS: happy birthday (lock screen greeting, and the celebration on the day)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/fendaros-birthday check
+TimeoutStartSec=2h

@@ -1,5 +1,8 @@
 # What's new in the newest FendarOS update: shown in Welcome → What's new.
 # One change per line: icon | title | text
+fendaros-assistant | Assistant (Win+C) | Ask anything, or tell your PC what to do: open apps, set timers and reminders, change the volume, brightness or dark mode, find files, do sums and more. It runs on this laptop, so it's private and works offline (one download the first time).
+view-calendar-birthday | Your birthday | Tell FendarOS your name and birthday in Welcome → You. On the day, it celebrates with you when you sign in, and the lock screen greets you all day. Every other day it says good morning.
+fendaros-screentime | Screen Time | See how long you used each app today and this week, with a summary every Monday. Counted on this PC only.
 system-reboot | Faster start-up and shut-down | The boot menu is hidden (hold Esc while the PC starts to see it), there is no second loading screen after you sign in, and Shut Down and Restart in Start act at once. A program that hangs can no longer hold up shut-down for more than 10 seconds.
 preferences-system-windows | Snap layouts | Drag a window to the top of the screen and drop it on a spot in a layout: halves, thirds, quarters and more. Win+Z shows the zones of the layout you use.
 org.gnome.DejaDup | Backups | The new Backups app copies your files to a USB drive, another disk or a network folder, by itself on a schedule, and brings back older versions when you need them.

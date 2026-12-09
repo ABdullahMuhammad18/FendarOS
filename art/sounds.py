@@ -179,8 +179,45 @@ def logout():
     return finish(reverb(lowpass(buf, 4000), 0.8, 0.2), 0.5)
 
 
-def main():
+def birthday_song():
+    """The birthday tune ("Good Morning to All", Mildred and Patty Hill, 1893;
+    public domain) as a music box over soft chords, for FendarOS's birthday
+    celebration."""
+    bpm = 108
+    beat = 60 / bpm
+    G4, A4, B4, C5, D5, E5, F5, G5 = 392.00, 440.00, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99
+    tune = [(G4, .75), (G4, .25), (A4, 1), (G4, 1), (C5, 1), (B4, 2),
+            (G4, .75), (G4, .25), (A4, 1), (G4, 1), (D5, 1), (C5, 2),
+            (G4, .75), (G4, .25), (G5, 1), (E5, 1), (C5, 1), (B4, 1), (A4, 2),
+            (F5, .75), (F5, .25), (E5, 1), (C5, 1), (D5, 1), (C5, 3)]
+    total = sum(d for _, d in tune) * beat + 3.0
+    buf = np.zeros(int(RATE * total))
+    box = ((1, 1.0), (2, 0.32), (3, 0.12), (4.2, 0.05))   # music-box tine
+    at = 0.25
+    starts = []
+    for f, d in tune:
+        place(buf, 0.55 * note(f, d * beat + 1.4, attack=0.003, decay=0.55, partials=box), at)
+        starts.append(at)
+        at += d * beat
+    # soft chords under the tune, one per bar (3 beats; the first bar is the pick-up)
+    C3, F3, G3 = 130.81, 174.61, 196.00
+    chords = [(C3, (1, 1.25, 1.5)), (G3, (1, 1.26, 1.5)), (G3, (1, 1.26, 1.5)), (C3, (1, 1.25, 1.5)),
+              (C3, (1, 1.25, 1.5)), (F3, (1, 1.26, 1.5)), (C3, (1, 1.25, 1.5)), (C3, (1, 1.25, 1.5))]
+    bar0 = 0.25 + 1.0 * beat
+    for i, (root, ratios) in enumerate(chords):
+        for r in ratios:
+            place(buf, 0.12 * note(root * r * 2, 3 * beat + 1.2, attack=0.08, decay=1.2,
+                                   partials=((1, 1.0), (2, 0.15))), bar0 + i * 3 * beat)
+    return finish(reverb(lowpass(buf, 6000), 1.1, 0.2), 0.72)
+
+
+def main(only=()):
     print("FendarOS sounds ->", OUT)
+    if only:
+        extra = {"birthday-song": birthday_song}
+        for name in only:
+            write(name, extra[name]())
+        return
     sounds = {
         "desktop-login": startup(),
         "desktop-logout": logout(),
@@ -196,6 +233,7 @@ def main():
         "device-removed": blip(False),
         "dialog-warning": warning(),
         "complete": power_plug(),
+        "birthday-song": birthday_song(),
     }
     for name, x in sounds.items():
         write(name, x, stereo_spread=0.0004 if name == "desktop-login" else 0.0)
@@ -208,4 +246,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(tuple(sys.argv[1:]))   # names given: make only those (e.g. birthday-song)

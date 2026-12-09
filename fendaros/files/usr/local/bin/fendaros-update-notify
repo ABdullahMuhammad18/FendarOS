@@ -15,6 +15,13 @@ OFFERED="$STATE/offered-version"
 build="$(sed -n 's/^BUILD="\{0,1\}\([0-9]*\)"\{0,1\}$/\1/p' /etc/fendaros-release 2>/dev/null)"
 [[ -n "$build" ]] || exit 0
 
+# Keyboard shortcuts added after this account was made (taken up at the next
+# sign-in): Win+C for the Assistant.
+sc="${XDG_CONFIG_HOME:-$HOME/.config}/kglobalshortcutsrc"
+if [[ -f "$sc" ]] && ! grep -q '^\[services\]\[fendaros-assistant.desktop\]' "$sc"; then
+    printf '\n[services][fendaros-assistant.desktop]\n_launch=Meta+C\n' >> "$sc"
+fi
+
 pop() {   # pop ICON TITLE TEXT ACTION LABEL -> prints the action if clicked
     command -v notify-send >/dev/null || return 0
     timeout 1800 notify-send --app-name=FendarOS --icon="$1" --urgency=normal \

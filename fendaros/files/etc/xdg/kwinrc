@@ -20,6 +20,8 @@ fendarosgesturesEnabled=true
 fendarososdEnabled=true
 # Snap layouts (KZones): drag a window to the top of the screen to pick a layout, or press Win+Z
 kzonesEnabled=true
+# Screen Time: which app is in front (counted on this PC only)
+fendarosscreentimeEnabled=true
 
 [Effect-blur]
 BlurStrength=12

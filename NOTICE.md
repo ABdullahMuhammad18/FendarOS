@@ -61,7 +61,9 @@ FendarOS installs these projects; their licenses apply to them:
 | FendarOS power screen (look-and-feel `logout/`) | written for Plasma's logout greeter interface; `timer.js` copied from Plasma's Breeze look-and-feel | GPL-2.0-or-later |
 | FendarOS volume/brightness pop-up (look-and-feel `osd/`) | `Osd.qml` copied from Plasma's Breeze look-and-feel; new `OsdItem.qml` | GPL-2.0-or-later |
 | KZones (snap layouts, `/usr/share/kwin/scripts/kzones`) | github.com/gerritdevriese/kzones, version 0.9.3, commit `e261b5f`; FendarOS changed its default shortcuts (Win+Z for the zones; Win+arrows and Win+Space left to Plasma) | GPL-3.0 |
-| FendarOS sounds (`/usr/share/sounds/fendaros`) | original, synthesised by `art/sounds.py` | GPL-3.0-or-later |
+| FendarOS sounds (`/usr/share/sounds/fendaros`) | original, synthesised by `art/sounds.py`; the birthday tune is the traditional melody (public domain) | GPL-3.0-or-later |
+| Assistant engine (not included, downloaded by `fendaros-assistant` when asked) | llama.cpp, github.com/ggml-org/llama.cpp, release b13119 (CPU build) | MIT |
+| Assistant models (not included, downloaded by `fendaros-assistant` when asked) | Qwen3.5 2B / 4B by the Qwen team, GGUF files from huggingface.co/unsloth | Apache-2.0 |
 | One-click apps in Welcome (not included, installed from Flathub when asked): Packet (Quick Share), LocalSend, Proton VPN (community build of Proton's open-source app), Bottles | flathub.org | their own licenses (GPL / Apache / MIT) |
 | dlib face models (downloaded by `fendaros-face`) | github.com/davisking/dlib-models, pinned to commit `fd81b63` | CC0 / see the dlib-models repository |
 | Papirus icons | Debian package `papirus-icon-theme` | GPL-3.0 |

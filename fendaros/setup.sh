@@ -398,8 +398,8 @@ EOF
     systemctl enable fendaros-power.service >/dev/null 2>&1 || true
     # The signed FendarOS update source (from the fendaros package), switched on at start-up.
     systemctl enable fendaros-updates-source.service >/dev/null 2>&1 || true
-    # For every account: Auto dark mode, and pop-ups about updates.
-    systemctl --global enable fendaros-auto-theme.timer fendaros-update-notify.timer >/dev/null 2>&1 || true
+    # For every account: Auto dark mode, pop-ups about updates, and birthdays.
+    systemctl --global enable fendaros-auto-theme.timer fendaros-update-notify.timer fendaros-birthday.timer >/dev/null 2>&1 || true
     # Kernel and network hardening (files/etc/sysctl.d/90-fendaros.conf).
     if [[ $CHROOT -eq 0 ]]; then sysctl --system >/dev/null 2>&1 || true; fi
     ok "Firewall on, AppArmor on, kernel hardening, automatic security updates"
@@ -602,7 +602,7 @@ tell_users() {
     local u
     for u in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $2}'); do
         systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
-        systemctl --user -M "$u@" start fendaros-auto-theme.timer fendaros-update-notify.timer >/dev/null 2>&1 || true
+        systemctl --user -M "$u@" start fendaros-auto-theme.timer fendaros-update-notify.timer fendaros-birthday.timer >/dev/null 2>&1 || true
         systemctl --user -M "$u@" start --no-block fendaros-update-notify.service >/dev/null 2>&1 || true
     done
 }

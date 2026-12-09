@@ -27,6 +27,10 @@ wireguard-tools
 # libnotify-bin: notify-send, for FendarOS's update pop-ups
 !libnotify-bin
 
+# Screen Time's counting service (Python with D-Bus)
+!python3-dbus
+!python3-gi
+
 # Camera
 # gnome-snapshot: "Camera": photos and videos with the built-in camera (also reads QR codes)
 !gnome-snapshot

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screen Time
+GenericName=App usage
+Comment=How long you used each app today and this week
+Exec=/usr/local/bin/fendaros-screentime
+Icon=fendaros-screentime
+Categories=Utility;System;
+Keywords=usage;time;apps;digital wellbeing;

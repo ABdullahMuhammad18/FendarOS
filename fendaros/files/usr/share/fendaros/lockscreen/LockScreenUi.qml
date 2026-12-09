@@ -26,6 +26,8 @@ import org.kde.kscreenlocker as ScreenLocker
 
 import org.kde.plasma.private.sessions
 import org.kde.breeze.components
+import QtCore
+import "../../../../../fendaros/qml/birthday"
 
 Item {
     id: lockScreenUi
@@ -52,6 +54,31 @@ Item {
     property bool faceMissed: false
     // a password was sent: success then needs no tick
     property bool passwordSent: false
+
+    // A greeting under the clock ("Good morning, Abdullah"); on your birthday
+    // (fendaros-birthday puts a marker in your cache folder) a happy birthday
+    // and confetti.
+    readonly property string firstName: {
+        const n = String(kscreenlocker_userName || "").trim().split(" ")[0];
+        return n.charAt(0).toUpperCase() + n.slice(1);
+    }
+    property int hour: new Date().getHours()
+    Timer { interval: 60000; running: true; repeat: true; onTriggered: lockScreenUi.hour = new Date().getHours() }
+    Image {
+        id: birthdayProbe
+        visible: false
+        asynchronous: false
+        cache: false
+        source: StandardPaths.writableLocation(StandardPaths.GenericCacheLocation) + "/fendaros/birthday-today.png"
+    }
+    readonly property bool birthday: birthdayProbe.status === Image.Ready
+    readonly property string greeting: {
+        if (birthday) {
+            return firstName ? "Happy birthday, " + firstName + "!" : "Happy birthday!";
+        }
+        const part = hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : hour >= 17 && hour < 22 ? "Good evening" : "Hello";
+        return firstName ? part + ", " + firstName : part;
+    }
     // the unlock animation is running
     property bool unlocking: false
 
@@ -297,11 +324,40 @@ Item {
             Behavior on opacity { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
         }
 
+        // birthday confetti over the top of the screen
+        Confetti {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: parent.height * 0.6
+            count: 70
+            running: lockScreenUi.birthday && !lockScreenUi.unlocking
+            visible: running
+            opacity: 0.85
+        }
+
+        Text {
+            id: greetingLabel
+            anchors.top: clock.bottom
+            anchors.topMargin: Math.round(lockScreenRoot.height * 0.004)
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: lockScreenUi.greeting
+            color: lockScreenUi.birthday ? "#fbcfe8" : Qt.rgba(1, 1, 1, 0.86)
+            font.family: "Inter"
+            font.weight: lockScreenUi.birthday ? Font.Bold : Font.Medium
+            font.pixelSize: Math.round(lockScreenRoot.height * (lockScreenUi.birthday ? 0.03 : 0.022))
+            visible: clock.visible
+            opacity: lockScreenUi.unlocking ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 300 } }
+            style: Text.Raised
+            styleColor: Qt.rgba(0, 0, 0, 0.25)
+        }
+
         // what's playing
         Loader {
             id: media
-            anchors.top: clock.bottom
-            anchors.topMargin: Kirigami.Units.gridUnit * 1.5
+            anchors.top: greetingLabel.bottom
+            anchors.topMargin: Kirigami.Units.gridUnit * 1.2
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(Kirigami.Units.gridUnit * 22, lockScreenRoot.width - Kirigami.Units.gridUnit * 4)
             height: item ? item.implicitHeight : 0

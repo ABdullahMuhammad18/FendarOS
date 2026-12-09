@@ -88,6 +88,66 @@ class Backend(QObject):
                 return QUrl.fromLocalFile(path).toString() + f"?v={self._avatar_version}"
         return ""
 
+    # ---- your name and birthday (~/.config/fendaros/me; fendaros-birthday)
+    def _me(self):
+        me = {}
+        try:
+            with open(os.path.join(STATE, "me"), encoding="utf-8") as f:
+                for line in f:
+                    key, sep, value = line.strip().partition("=")
+                    if sep:
+                        me[key] = value
+        except OSError:
+            pass
+        return me
+
+    @pyqtProperty(str, notify=changed)
+    def callMe(self):
+        return self._me().get("name") or self.fullName.split()[0]
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def birthday(self):
+        """[day, month, year]; 0 where not set."""
+        text = self._me().get("birthday", "")
+        try:
+            if text.startswith("--"):
+                m, d = (int(x) for x in text[2:].split("-"))
+                return [d, m, 0]
+            y, m, d = (int(x) for x in text.split("-"))
+            return [d, m, y]
+        except ValueError:
+            return [0, 0, 0]
+
+    @pyqtSlot(str, int, int, int)
+    def saveYou(self, name, day, month, year):
+        me = self._me()
+        name = name.strip()
+        if name:
+            me["name"] = name
+        if day and month:
+            me["birthday"] = f"{year:04d}-{month:02d}-{day:02d}" if year else f"--{month:02d}-{day:02d}"
+        else:
+            me.pop("birthday", None)
+        os.makedirs(STATE, exist_ok=True)
+        with open(os.path.join(STATE, "me"), "w", encoding="utf-8") as f:
+            f.write("# FendarOS: what to call you, and your birthday (fendaros-birthday)\n")
+            for key, value in me.items():
+                f.write(f"{key}={value}\n")
+        # The name on the lock screen and login screen is your account's full name.
+        if name and name != self.fullName:
+            path = f"/org/freedesktop/Accounts/User{os.getuid()}"
+            subprocess.run(["busctl", "call", "org.freedesktop.Accounts", path,
+                            "org.freedesktop.Accounts.User", "SetRealName", "s", name],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._user = pwd.getpwuid(os.getuid())
+        run(["/usr/local/bin/fendaros-birthday", "check"])
+        self.changed.emit()
+        self.message.emit("Saved. FendarOS will remember your birthday.")
+
+    @pyqtSlot()
+    def previewBirthday(self):
+        run(["/usr/local/bin/fendaros-birthday", "celebrate"])
+
     @pyqtProperty("QStringList", constant=True)
     def builtInAvatars(self):
         ours = sorted(glob.glob("/usr/share/plasma/avatars/fendaros-*.png"))

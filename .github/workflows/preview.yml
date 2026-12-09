@@ -60,6 +60,9 @@ jobs:
             dpkg -s deja-dup libnotify-bin >/dev/null && grep -q "^Name=Backups" /usr/local/share/applications/org.gnome.DejaDup.desktop   # Backups, pop-ups
             test -L /etc/systemd/user/graphical-session.target.wants/fendaros-auto-theme.timer && test -L /etc/systemd/user/graphical-session.target.wants/fendaros-update-notify.timer   # Auto dark mode, update pop-ups
             test -x /usr/local/bin/fendaros-auto-theme && test -s /usr/share/fendaros/whats-new.txt   # Auto dark mode, What is new
+            test -L /etc/systemd/user/graphical-session.target.wants/fendaros-birthday.timer && test -f /usr/share/fendaros/birthday/Celebration.qml && test -s /usr/share/sounds/fendaros/stereo/birthday-song.oga   # birthday
+            grep -q "^fendarosscreentimeEnabled=true" /etc/xdg/kwinrc && test -f /usr/share/dbus-1/services/org.fendaros.ScreenTime.service && dpkg -s python3-dbus python3-gi >/dev/null   # Screen Time
+            test -x /usr/local/bin/fendaros-assistant && test -s /usr/share/fendaros/assistant/brain.conf && grep -q "^X-KDE-Shortcuts=Meta+C" /usr/share/applications/fendaros-assistant.desktop   # Assistant
             grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null

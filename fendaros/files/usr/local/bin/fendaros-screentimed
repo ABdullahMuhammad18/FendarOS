@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""FendarOS Screen Time service: adds up how long each app is in front, per
+day and per hour, while the screen is unlocked. The window manager tells it
+which app is in front (KWin script "fendarosscreentime"); D-Bus starts it.
+
+Data stays on this PC: ~/.local/share/fendaros/screentime/YYYY-MM-DD.json
+({"apps": {app: seconds}, "hours": [seconds × 24]}). On Mondays it shows a
+pop-up about the week before.
+"""
+import datetime as dt
+import json
+import os
+import shutil
+import signal
+import subprocess
+import time
+
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "fendaros", "screentime")
+TICK = 5
+# The desktop itself, panels, search, lock and power screens: not apps.
+IGNORE = {"", "org.kde.plasmashell", "plasmashell", "org.kde.krunner", "krunner", "kwin", "kwin_wayland", "kwin_x11",
+          "ksmserver-logout-greeter", "org.kde.ksmserver-logout-greeter", "kscreenlocker_greet", "org.kde.kscreenlocker_greet",
+          "org.kde.polkit-kde-authentication-agent-1", "xwaylandvideobridge", "org.kde.spectacle-region"}
+
+
+def day_file(day):
+    return os.path.join(DATA, f"{day.isoformat()}.json")
+
+
+def load(day):
+    try:
+        with open(day_file(day), encoding="utf-8") as f:
+            data = json.load(f)
+        data.setdefault("apps", {})
+        hours = data.get("hours") or []
+        data["hours"] = (hours + [0] * 24)[:24]
+        return data
+    except (OSError, ValueError):
+        return {"apps": {}, "hours": [0] * 24}
+
+
+def week_total(monday):
+    total = 0
+    days = 0
+    for i in range(7):
+        d = monday + dt.timedelta(days=i)
+        data = load(d)
+        s = sum(data["apps"].values())
+        total += s
+        days += 1 if s else 0
+    return total, days
+
+
+def fmt(seconds):
+    m = int(seconds // 60)
+    return f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
+
+
+class ScreenTime(dbus.service.Object):
+    def __init__(self, bus):
+        name = dbus.service.BusName("org.fendaros.ScreenTime", bus)
+        super().__init__(name, "/org/fendaros/ScreenTime")
+        self.bus = bus
+        self.current = ""
+        self.last = time.monotonic()
+        self.day = dt.date.today()
+        self.data = load(self.day)
+        self.dirty = False
+        os.makedirs(DATA, exist_ok=True)
+        GLib.timeout_add_seconds(TICK, self.tick)
+        GLib.timeout_add_seconds(60, self.save)
+        GLib.timeout_add_seconds(120, self.weekly)
+
+    # ---- D-Bus
+    @dbus.service.method("org.fendaros.ScreenTime", in_signature="ss", out_signature="")
+    def Activated(self, app_id, title):
+        self.tick()
+        app_id = str(app_id)
+        self.current = "" if app_id in IGNORE else app_id
+
+    @dbus.service.method("org.fendaros.ScreenTime", in_signature="", out_signature="s")
+    def Today(self):
+        self.tick()
+        self.save()
+        return json.dumps(self.data)
+
+    # ---- counting
+    def locked(self):
+        try:
+            saver = self.bus.get_object("org.freedesktop.ScreenSaver", "/ScreenSaver")
+            return bool(saver.GetActive(dbus_interface="org.freedesktop.ScreenSaver", timeout=2))
+        except dbus.DBusException:
+            return False
+
+    def tick(self):
+        now = time.monotonic()
+        gap = now - self.last
+        self.last = now
+        if gap > TICK * 3:      # the PC slept, or we were held up: don't count
+            gap = 0
+        today = dt.date.today()
+        if today != self.day:
+            self.save()
+            self.day = today
+            self.data = load(today)
+        if gap and self.current and not self.locked():
+            apps = self.data["apps"]
+            apps[self.current] = round(apps.get(self.current, 0) + gap, 1)
+            hour = dt.datetime.now().hour
+            self.data["hours"][hour] = round(self.data["hours"][hour] + gap, 1)
+            self.dirty = True
+        return True
+
+    def save(self):
+        if self.dirty:
+            path = day_file(self.day)
+            with open(path + ".new", "w", encoding="utf-8") as f:
+                json.dump(self.data, f)
+            os.replace(path + ".new", path)
+            self.dirty = False
+        return True
+
+    # ---- the Monday pop-up about last week
+    def weekly(self):
+        today = dt.date.today()
+        if today.weekday() != 0 or dt.datetime.now().hour < 9:
+            return True
+        mark = os.path.join(DATA, "reported-week")
+        this_week = today.isocalendar()
+        key = f"{this_week[0]}-W{this_week[1]:02d}"
+        try:
+            with open(mark) as f:
+                if f.read().strip() == key:
+                    return True
+        except OSError:
+            pass
+        with open(mark, "w") as f:
+            f.write(key + "\n")
+        last_monday = today - dt.timedelta(days=7)
+        total, days = week_total(last_monday)
+        if not days:
+            return True
+        before, before_days = week_total(last_monday - dt.timedelta(days=7))
+        average = total / 7
+        text = f"You averaged {fmt(average)} a day on this PC last week."
+        if before_days:
+            change = (total - before) / max(before, 1) * 100
+            if abs(change) >= 1:
+                text += f" That's {abs(change):.0f}% {'more' if change > 0 else 'less'} than the week before."
+        if shutil.which("notify-send"):
+            proc = subprocess.Popen(["notify-send", "--app-name=Screen Time", "--icon=fendaros-screentime",
+                                     "--action=open=See details", "Your Screen Time last week", text],
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+            def done(*_):
+                if proc.poll() is None:
+                    return True
+                if (proc.stdout.read() or "").strip() == "open":
+                    subprocess.Popen(["/usr/local/bin/fendaros-screentime", "--week"], start_new_session=True)
+                return False
+            GLib.timeout_add_seconds(2, done)
+        return True
+
+
+def main():
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    service = ScreenTime(bus)
+    loop = GLib.MainLoop()
+    # signing out or shutting down: keep the last minute too
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda *_: (service.tick(), loop.quit(), False)[-1])
+    try:
+        loop.run()
+    finally:
+        service.dirty = True
+        service.save()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""FendarOS birthday: tell Welcome your birthday ("You" page), and on the day
+FendarOS celebrates with you when you sign in: a cake to blow out, confetti
+and the birthday tune. The lock screen wishes you a happy birthday all day.
+
+  fendaros-birthday check       at sign-in and every hour (a timer): the lock
+                                screen greeting, and the celebration once on the day
+  fendaros-birthday celebrate   show the celebration now (try it any day)
+  fendaros-birthday status      your birthday, as FendarOS knows it
+
+Your birthday is kept in ~/.config/fendaros/me (birthday=YYYY-MM-DD, or
+birthday=--MM-DD without the year).
+"""
+import datetime as dt
+import glob
+import json
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+
+
+def _dir(env, default):
+    return os.environ.get(env) or os.path.expanduser(default)
+
+
+ME = os.path.join(_dir("XDG_CONFIG_HOME", "~/.config"), "fendaros", "me")
+DONE = os.path.join(_dir("XDG_STATE_HOME", "~/.local/state"), "fendaros", "birthday-celebrated")
+MARK = os.path.join(_dir("XDG_CACHE_HOME", "~/.cache"), "fendaros", "birthday-today.png")
+SCREENTIME = os.path.join(_dir("XDG_DATA_HOME", "~/.local/share"), "fendaros", "screentime")
+SHARE = "/usr/share/fendaros/birthday"
+SONG = "/usr/share/sounds/fendaros/stereo/birthday-song.oga"
+
+
+def read_me():
+    me = {}
+    try:
+        with open(ME, encoding="utf-8") as f:
+            for line in f:
+                key, sep, value = line.strip().partition("=")
+                if sep and not key.startswith("#"):
+                    me[key.strip()] = value.strip()
+    except OSError:
+        pass
+    return me
+
+
+def first_name(me=None):
+    me = read_me() if me is None else me
+    if me.get("name"):
+        return me["name"].split()[0]
+    user = pwd.getpwuid(os.getuid())
+    full = (user.pw_gecos or "").split(",")[0].strip() or user.pw_name
+    first = full.split()[0] if full.split() else ""
+    return first[:1].upper() + first[1:]
+
+
+def birthday(me=None):
+    """(year or None, month, day), or None."""
+    me = read_me() if me is None else me
+    text = me.get("birthday", "")
+    try:
+        if text.startswith("--"):
+            month, day = (int(x) for x in text[2:].split("-"))
+            return None, month, day
+        year, month, day = (int(x) for x in text.split("-"))
+        return year, month, day
+    except ValueError:
+        return None
+
+
+def this_years_day(bday, year):
+    _, month, day = bday
+    try:
+        return dt.date(year, month, day)
+    except ValueError:      # 29 February in a year without it
+        return dt.date(year, 2, 28)
+
+
+def is_birthday(bday, today):
+    return bday is not None and this_years_day(bday, today.year) == today
+
+
+def age(bday, today):
+    year = bday[0]
+    return today.year - year if year else 0
+
+
+def hours_since_last_birthday(bday, today):
+    """Time spent on the PC since the last birthday (Screen Time), if FendarOS
+    has watched for at least a month; 0 otherwise."""
+    start = this_years_day(bday, today.year - 1)
+    total = 0
+    days = 0
+    for path in glob.glob(os.path.join(SCREENTIME, "*.json")):
+        try:
+            day = dt.date.fromisoformat(os.path.basename(path)[:-5])
+        except ValueError:
+            continue
+        if start <= day < today:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    total += sum(json.load(f).get("apps", {}).values())
+                days += 1
+            except (OSError, ValueError):
+                pass
+    return round(total / 3600) if days >= 30 and total >= 3600 else 0
+
+
+def set_mark(on):
+    if on:
+        os.makedirs(os.path.dirname(MARK), exist_ok=True)
+        shutil.copyfile(os.path.join(SHARE, "marker.png"), MARK)
+    elif os.path.exists(MARK):
+        os.remove(MARK)
+
+
+def check():
+    bday = birthday()
+    today = dt.date.today()
+    on = is_birthday(bday, today)
+    set_mark(on)
+    if not on:
+        return 0
+    try:
+        with open(DONE) as f:
+            if f.read().strip() == str(today.year):
+                return 0
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(DONE), exist_ok=True)
+    with open(DONE, "w") as f:
+        f.write(f"{today.year}\n")
+    return celebrate()
+
+
+def play_song():
+    for player in (["pw-play"], ["paplay"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
+        if shutil.which(player[0]):
+            subprocess.Popen(player + [SONG], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+
+
+def celebrate():
+    try:
+        from PyQt6.QtCore import QObject, QUrl, pyqtProperty, pyqtSlot
+        from PyQt6.QtGui import QGuiApplication
+        from PyQt6.QtQml import QQmlApplicationEngine
+        from PyQt6.QtQuick import QQuickWindow
+    except ImportError:
+        subprocess.run(["notify-send", "--app-name=FendarOS", "--icon=fendaros",
+                        f"Happy birthday, {first_name()}!", "Wishing you a wonderful year. — FendarOS"])
+        return 0
+
+    me = read_me()
+    bday = birthday(me)
+    today = dt.date.today()
+    hours = hours_since_last_birthday(bday, today) if bday else 0
+
+    class Party(QObject):
+        @pyqtProperty(str, constant=True)
+        def name(self):
+            return first_name(me)
+
+        @pyqtProperty(int, constant=True)
+        def age(self):
+            return age(bday, today) if bday else 0
+
+        @pyqtProperty(str, constant=True)
+        def extra(self):
+            return f"Since your last birthday you spent {hours} hours with FendarOS." if hours else ""
+
+        @pyqtSlot()
+        def playSong(self):
+            play_song()
+
+        @pyqtSlot()
+        def close(self):
+            app.quit()
+
+    QQuickWindow.setDefaultAlphaBuffer(True)
+    app = QGuiApplication(sys.argv[:1])
+    app.setDesktopFileName("fendaros-birthday")
+    party = Party()
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("party", party)
+    engine.load(QUrl.fromLocalFile(os.path.join(SHARE, "Celebration.qml")))
+    if not engine.rootObjects():
+        return 1
+    return app.exec()
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "check"
+    if cmd == "check":
+        return check()
+    if cmd in ("celebrate", "--preview"):
+        return celebrate()
+    if cmd == "status":
+        bday = birthday()
+        if not bday:
+            print("No birthday set (Welcome → You).")
+        else:
+            print(f"{first_name()}: birthday {bday[2]} {dt.date(2000, bday[1], 1):%B}"
+                  + (f" {bday[0]}" if bday[0] else ""))
+        return 0
+    print(__doc__.strip())
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

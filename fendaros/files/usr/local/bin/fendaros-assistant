@@ -1,0 +1,864 @@
+#!/usr/bin/env python3
+"""FendarOS Assistant (Win+C): ask anything, or tell your PC what to do.
+
+It runs entirely on this laptop: a small AI model (Qwen3.5, downloaded once)
+in llama.cpp. Nothing you type leaves the PC, and it works without internet.
+It can open apps and websites, set the volume, brightness, dark mode, Wi-Fi
+and Bluetooth, take screenshots, set timers and reminders, find files, tell
+you about the battery and your Screen Time, control music, do sums, and more.
+
+    fendaros-assistant              show or hide the assistant
+    fendaros-assistant --ask TEXT   ask once in the terminal (no window)
+    fendaros-assistant --status     what is downloaded
+    fendaros-assistant --download   download the brain now
+
+Files: ~/.local/share/fendaros/assistant (the brain), and the choice of brain
+in ~/.config/fendaros/assistant.conf.
+"""
+import ast
+import configparser
+import datetime as dt
+import glob
+import hashlib
+import json
+import operator
+import os
+import pwd
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+def _dir(env, default):
+    return os.environ.get(env) or os.path.expanduser(default)
+
+
+SHARE = "/usr/share/fendaros/assistant"
+CONF = os.environ.get("FENDAROS_ASSISTANT_CONF", os.path.join(SHARE, "brain.conf"))
+QML = os.environ.get("FENDAROS_ASSISTANT_QML", os.path.join(SHARE, "main.qml"))
+HOME = os.path.join(_dir("XDG_DATA_HOME", "~/.local/share"), "fendaros", "assistant")
+SETTINGS = os.path.join(_dir("XDG_CONFIG_HOME", "~/.config"), "fendaros", "assistant.conf")
+ME = os.path.join(_dir("XDG_CONFIG_HOME", "~/.config"), "fendaros", "me")
+IDLE_STOP = 20 * 60          # stop the brain after this long unused (frees its memory)
+USER_AGENT = "FendarOS-Assistant/1.0"
+
+
+# ------------------------------------------------------------ the brain files
+def brain_conf():
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read(CONF)
+    return cp
+
+
+def chosen_model():
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read(SETTINGS)
+    key = cp.get("assistant", "model", fallback="smart")
+    return key if brain_conf().has_section("model:" + key) else "smart"
+
+
+def choose_model(key):
+    os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
+    with open(SETTINGS, "w") as f:
+        f.write(f"[assistant]\nmodel = {key}\n")
+
+
+def runtime_dir():
+    return os.path.join(HOME, "llama-" + brain_conf().get("runtime", "tag"))
+
+
+def server_binary():
+    found = glob.glob(os.path.join(runtime_dir(), "**", "llama-server"), recursive=True)
+    return found[0] if found else ""
+
+
+def model_path(key):
+    return os.path.join(HOME, "models", brain_conf().get("model:" + key, "file"))
+
+
+def have_brain(key):
+    return bool(server_binary()) and os.path.isfile(model_path(key))
+
+
+def _open(url, headers=None, timeout=30):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def expected_sha256(section):
+    """The checksum to expect: pinned in brain.conf, or the site's own listing."""
+    cp = brain_conf()
+    pinned = cp.get(section, "sha256", fallback="").strip()
+    if pinned:
+        return pinned
+    try:
+        if section == "runtime":
+            with _open(cp.get("runtime", "api"), {"Accept": "application/vnd.github+json"}) as r:
+                release = json.load(r)
+            name = cp.get("runtime", "url").rsplit("/", 1)[1]
+            for asset in release.get("assets", []):
+                if asset.get("name") == name and str(asset.get("digest", "")).startswith("sha256:"):
+                    return asset["digest"].split(":", 1)[1]
+        else:
+            repo, file = cp.get(section, "repo"), cp.get(section, "file")
+            with _open(f"https://huggingface.co/api/models/{repo}?blobs=true") as r:
+                info = json.load(r)
+            for s in info.get("siblings", []):
+                if s.get("rfilename") == file and s.get("lfs"):
+                    return s["lfs"]["sha256"]
+    except (OSError, ValueError, KeyError):
+        pass
+    return ""
+
+
+def download(url, dest, progress, cancelled):
+    """Download url to dest (resuming a part-download); progress(done, total)."""
+    part = dest + ".part"
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    headers = {"Range": f"bytes={have}-"} if have else {}
+    with _open(url, headers, timeout=60) as r:
+        if have and r.status != 206:
+            have = 0
+        total = int(r.headers.get("Content-Length", 0)) + have
+        with open(part, "ab" if have else "wb") as f:
+            done = have
+            while True:
+                if cancelled():
+                    raise InterruptedError("cancelled")
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                progress(done, total)
+    return part
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 22), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def get_brain(key, progress, cancelled):
+    """Download what is missing. progress(fraction 0..1, text)."""
+    cp = brain_conf()
+    os.makedirs(os.path.join(HOME, "models"), exist_ok=True)
+    if not server_binary():
+        url = cp.get("runtime", "url")
+        want = expected_sha256("runtime")
+        tmp = download(url, os.path.join(HOME, "runtime.tar.gz"),
+                       lambda d, t: progress(0.02 * d / max(t, 1), "Getting the engine…"), cancelled)
+        if want and sha256_of(tmp) != want:
+            os.remove(tmp)
+            raise ValueError("The engine download is damaged (checksum). Try again.")
+        target = runtime_dir()
+        shutil.rmtree(target, ignore_errors=True)
+        os.makedirs(target)
+        with tarfile.open(tmp) as tar:
+            tar.extractall(target, filter="data")
+        os.remove(tmp)
+        for exe in glob.glob(os.path.join(target, "**", "llama-*"), recursive=True):
+            os.chmod(exe, 0o755)
+    dest = model_path(key)
+    if not os.path.isfile(dest):
+        section = "model:" + key
+        repo, file = cp.get(section, "repo"), cp.get(section, "file")
+        want = expected_sha256(section)
+        url = f"https://huggingface.co/{repo}/resolve/main/{urllib.parse.quote(file)}"
+        started = time.monotonic()
+
+        def show(done, total):
+            speed = done / max(time.monotonic() - started, 1)
+            left = (total - done) / max(speed, 1)
+            mins = int(left // 60)
+            progress(0.02 + 0.96 * done / max(total, 1),
+                     f"{done / 1e9:.1f} of {total / 1e9:.1f} GB · about {mins} min left" if mins else
+                     f"{done / 1e9:.1f} of {total / 1e9:.1f} GB · almost done")
+        part = download(url, dest, show, cancelled)
+        progress(0.99, "Checking the download…")
+        if want and sha256_of(part) != want:
+            os.remove(part)
+            raise ValueError("The download is damaged (checksum). Try again.")
+        os.replace(part, dest)
+    progress(1.0, "Ready")
+
+
+# ------------------------------------------------------------ the brain itself
+class Server:
+    """llama-server on 127.0.0.1, started when needed and stopped when idle."""
+
+    def __init__(self):
+        self.proc = None
+        self.port = 0
+        self.model = ""
+        self.last_used = time.monotonic()
+        self.lock = threading.Lock()
+
+    def url(self, path):
+        return f"http://127.0.0.1:{self.port}{path}"
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def healthy(self):
+        try:
+            with urllib.request.urlopen(self.url("/health"), timeout=2) as r:
+                return r.status == 200
+        except (OSError, ValueError):
+            return False
+
+    def start(self, model):
+        with self.lock:
+            if self.alive() and self.model == model:
+                return
+            self.stop()
+            binary = server_binary()
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", 0))
+                self.port = s.getsockname()[1]
+            cores = max(2, (os.cpu_count() or 4) // 2)
+            env = dict(os.environ, LD_LIBRARY_PATH=os.path.dirname(binary))
+            base = [binary, "-m", model, "--host", "127.0.0.1", "--port", str(self.port),
+                    "-c", "8192", "-np", "1", "-t", str(cores), "--jinja"]
+            for extra in (["--reasoning-budget", "0"], []):
+                self.proc = subprocess.Popen(base + extra, env=env, stdout=subprocess.DEVNULL,
+                                             stderr=open(os.path.join(HOME, "server.log"), "w"))
+                time.sleep(1.5)
+                if self.alive():
+                    break
+            self.model = model
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            if not self.alive():
+                raise RuntimeError("The assistant's brain did not start. See ~/.local/share/fendaros/assistant/server.log")
+            if self.healthy():
+                self.last_used = time.monotonic()
+                return
+            time.sleep(0.5)
+        raise RuntimeError("The assistant's brain took too long to start.")
+
+    def stop(self):
+        if self.alive():
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self.proc = None
+
+
+# ------------------------------------------------------------ what it can do
+def sh(cmd, timeout=15):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return (r.stdout or r.stderr or "").strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        return str(e)
+
+
+def start(cmd):
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+APP_DIRS = [os.path.expanduser("~/.local/share/applications"), "/usr/local/share/applications",
+            "/usr/share/applications", os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+            "/var/lib/flatpak/exports/share/applications"]
+
+
+def installed_apps():
+    apps = {}
+    for d in APP_DIRS:
+        for path in glob.glob(os.path.join(d, "*.desktop")):
+            app_id = os.path.basename(path)
+            if app_id in apps:
+                continue
+            cp = configparser.RawConfigParser(strict=False, interpolation=None)
+            try:
+                cp.read(path, encoding="utf-8")
+                e = cp["Desktop Entry"]
+            except (configparser.Error, KeyError, UnicodeDecodeError):
+                continue
+            if e.get("NoDisplay", "false") == "true" or e.get("Type", "Application") != "Application":
+                continue
+            words = " ".join([e.get("Name", ""), e.get("GenericName", ""), e.get("Keywords", ""), app_id])
+            apps[app_id] = (e.get("Name", app_id), path, words.lower())
+    return apps
+
+
+def find_app(name):
+    name = name.lower().strip()
+    best, score = None, 0
+    for app_id, (title, path, words) in installed_apps().items():
+        t = title.lower()
+        s = 100 if t == name else 80 if t.startswith(name) else 60 if name in t else 40 if name in words else 0
+        if s > score:
+            best, score = (title, path), s
+    return best
+
+
+def calc(expression):
+    ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+           ast.Pow: operator.pow, ast.Mod: operator.mod, ast.FloorDiv: operator.floordiv,
+           ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+    def ev(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in ops:
+            if isinstance(node.op, ast.Pow) and abs(ev(node.right)) > 1000:
+                raise ValueError("too big")
+            return ops[type(node.op)](ev(node.left), ev(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
+            return ops[type(node.op)](ev(node.operand))
+        raise ValueError("not a sum")
+    expression = expression.replace("×", "*").replace("÷", "/").replace("^", "**").replace(",", "")
+    expression = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*of\s*", r"(\1/100)*", expression)
+    value = ev(ast.parse(expression, mode="eval").body)
+    return str(round(value, 10)).rstrip("0").rstrip(".") if isinstance(value, float) else str(value)
+
+
+def mpris(action):
+    names = sh(["busctl", "--user", "--list", "--no-legend"]).split("\n")
+    players = [line.split()[0] for line in names if line.startswith("org.mpris.MediaPlayer2.")]
+    if not players:
+        return "No music or video is playing."
+    method = {"play_pause": "PlayPause", "next": "Next", "previous": "Previous", "pause": "Pause", "play": "Play"}[action]
+    sh(["busctl", "--user", "call", players[0], "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method])
+    return "Done."
+
+
+SETTINGS_PAGES = {"wifi": "kcm_networkmanagement", "network": "kcm_networkmanagement", "bluetooth": "kcm_bluetooth",
+                  "display": "kcm_kscreen", "screen": "kcm_kscreen", "sound": "kcm_pulseaudio", "audio": "kcm_pulseaudio",
+                  "power": "kcm_powerdevilprofilesconfig", "battery": "kcm_powerdevilprofilesconfig",
+                  "users": "kcm_users", "account": "kcm_users", "wallpaper": "kcm_wallpaper",
+                  "keyboard": "kcm_keyboard", "mouse": "kcm_mouse", "touchpad": "kcm_touchpad",
+                  "printers": "kcm_printer_manager", "date": "kcm_clock", "time": "kcm_clock",
+                  "notifications": "kcm_notifications", "apps": "kcm_componentchooser", "about": "kcm_about-distro"}
+
+
+def tool(name, description, props=None, required=None):
+    return {"type": "function", "function": {
+        "name": name, "description": description,
+        "parameters": {"type": "object", "properties": props or {}, "required": required or []}}}
+
+
+S = {"type": "string"}
+N = {"type": "number"}
+TOOLS = [
+    tool("open_app", "Open an app on this PC by name", {"name": S}, ["name"]),
+    tool("open_website", "Open a website or link in the web browser", {"url": S}, ["url"]),
+    tool("search_web", "Search the web in the browser (needs internet)", {"query": S}, ["query"]),
+    tool("set_volume", "Set the sound volume (0-100), or mute", {"percent": N, "mute": {"type": "boolean"}}),
+    tool("set_brightness", "Set the screen brightness (0-100)", {"percent": N}, ["percent"]),
+    tool("appearance", "Dark mode on, off, or auto (light by day, dark at night)", {"mode": {"type": "string", "enum": ["dark", "light", "auto"]}}, ["mode"]),
+    tool("wifi", "Turn Wi-Fi on or off", {"on": {"type": "boolean"}}, ["on"]),
+    tool("bluetooth", "Turn Bluetooth on or off", {"on": {"type": "boolean"}}, ["on"]),
+    tool("screenshot", "Take a screenshot of the whole screen, or let the user pick an area", {"area": {"type": "string", "enum": ["screen", "pick"]}}),
+    tool("set_timer", "Start a timer that alerts the user after some minutes", {"minutes": N, "label": S}, ["minutes"]),
+    tool("remind_me", "Remind the user at a time today or tomorrow (HH:MM, 24-hour)", {"time": S, "text": S}, ["time", "text"]),
+    tool("battery", "Battery level, charging, and time left"),
+    tool("system_info", "Memory, disk space, uptime and FendarOS version"),
+    tool("screen_time", "How long the user used the PC today, and which apps"),
+    tool("find_files", "Find files on this PC by name or words in them", {"query": S}, ["query"]),
+    tool("open_file", "Open a file or folder", {"path": S}, ["path"]),
+    tool("media", "Control the music or video that is playing", {"action": {"type": "string", "enum": ["play_pause", "next", "previous"]}}, ["action"]),
+    tool("calculate", "Work out a sum exactly, e.g. 15% of 2400 or (3.5+2)*4", {"expression": S}, ["expression"]),
+    tool("open_settings", "Open a settings page: wifi, bluetooth, display, sound, power, users, wallpaper, keyboard, touchpad, printers, date, notifications, about", {"page": S}, ["page"]),
+    tool("copy_text", "Put text on the clipboard so the user can paste it", {"text": S}, ["text"]),
+    tool("lock_screen", "Lock the screen"),
+    tool("power", "Put the PC to sleep, or show the power screen to restart or shut down (the user confirms there)", {"action": {"type": "string", "enum": ["sleep", "restart", "shutdown"]}}, ["action"]),
+]
+
+
+def run_tool(name, args):
+    """Returns (result for the model, short note for the user)."""
+    a = args or {}
+    try:
+        if name == "open_app":
+            found = find_app(str(a.get("name", "")))
+            if not found:
+                return f"No app called {a.get('name')} is installed.", ""
+            start(["kioclient", "exec", found[1]])
+            return f"Opened {found[0]}.", f"Opened {found[0]}"
+        if name == "open_website":
+            url = str(a.get("url", ""))
+            if not re.match(r"^[a-z]+://", url):
+                url = "https://" + url
+            start(["xdg-open", url])
+            return f"Opened {url} in the browser.", "Opened in the browser"
+        if name == "search_web":
+            q = urllib.parse.quote_plus(str(a.get("query", "")))
+            start(["xdg-open", f"https://duckduckgo.com/?q={q}"])
+            return "Opened the search in the browser.", "Searching the web"
+        if name == "set_volume":
+            if a.get("mute"):
+                sh(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"])
+                return "Muted.", "Muted"
+            p = max(0, min(100, float(a.get("percent", 50))))
+            sh(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"])
+            sh(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{p / 100:.2f}"])
+            return f"Volume set to {p:.0f}%.", f"Volume {p:.0f}%"
+        if name == "set_brightness":
+            p = max(1, min(100, float(a.get("percent", 50))))
+            base = ["busctl", "--user", "call", "org.kde.Solid.PowerManagement",
+                    "/org/kde/Solid/PowerManagement/Actions/BrightnessControl",
+                    "org.kde.Solid.PowerManagement.Actions.BrightnessControl"]
+            top = re.findall(r"\d+", sh(base + ["brightnessMax"]))
+            if not top:
+                return "This screen's brightness can't be changed from here.", ""
+            sh(base + ["setBrightness", "i", str(round(int(top[0]) * p / 100))])
+            return f"Brightness set to {p:.0f}%.", f"Brightness {p:.0f}%"
+        if name == "appearance":
+            mode = a.get("mode", "dark")
+            sh(["/usr/local/bin/fendaros-auto-theme", "auto"] if mode == "auto" else
+               ["/usr/local/bin/fendaros-apply-theme", "--" + mode], timeout=60)
+            if mode != "auto":
+                os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
+                with open(os.path.join(os.path.dirname(SETTINGS), "appearance"), "w") as f:
+                    f.write("mode=manual\n")
+            return f"Appearance set to {mode}.", {"dark": "Dark mode on", "light": "Light mode on", "auto": "Dark mode: Auto"}[mode]
+        if name in ("wifi", "bluetooth"):
+            on = bool(a.get("on", True))
+            if name == "wifi":
+                sh(["nmcli", "radio", "wifi", "on" if on else "off"])
+            else:
+                sh(["bluetoothctl", "power", "on" if on else "off"])
+            label = "Wi-Fi" if name == "wifi" else "Bluetooth"
+            return f"{label} turned {'on' if on else 'off'}.", f"{label} {'on' if on else 'off'}"
+        if name == "screenshot":
+            if a.get("area") == "pick":
+                start(["spectacle", "--region", "--delay", "600"])
+                return "The user can now pick an area to capture.", "Pick an area"
+            pics = os.path.join(_dir("XDG_PICTURES_DIR", "~/Pictures"), "Screenshots")
+            os.makedirs(pics, exist_ok=True)
+            out = os.path.join(pics, f"Screenshot {dt.datetime.now():%Y-%m-%d %H-%M-%S}.png")
+            start(["spectacle", "--background", "--fullscreen", "--nonotify", "--delay", "900", "--output", out])
+            return f"Saved a screenshot to {out}.", "Screenshot saved in Pictures"
+        if name == "set_timer":
+            minutes = max(0.1, float(a.get("minutes", 5)))
+            label = str(a.get("label") or f"{minutes:g} minute timer")
+            sh(["systemd-run", "--user", "--quiet", f"--on-active={int(minutes * 60)}s", "--timer-property=AccuracySec=1s",
+                "--unit", f"fendaros-timer-{int(time.time())}", "/usr/bin/notify-send", "--app-name=Assistant",
+                "--icon=fendaros-assistant", "--urgency=critical", "Timer done", label])
+            return f"Timer set for {minutes:g} minutes.", f"Timer: {minutes:g} min"
+        if name == "remind_me":
+            hh, mm = (int(x) for x in re.findall(r"\d+", str(a.get("time", "")))[:2])
+            when = dt.datetime.now().replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if when <= dt.datetime.now():
+                when += dt.timedelta(days=1)
+            text = str(a.get("text", "Reminder"))
+            sh(["systemd-run", "--user", "--quiet", f"--on-calendar={when:%Y-%m-%d %H:%M:00}",
+                "--timer-property=AccuracySec=1s", "--unit", f"fendaros-reminder-{int(time.time())}",
+                "/usr/bin/notify-send", "--app-name=Assistant", "--icon=fendaros-assistant", "--urgency=critical", "Reminder", text])
+            day = "today" if when.date() == dt.date.today() else "tomorrow"
+            return f"Reminder set for {when:%H:%M} {day}.", f"Reminder at {when:%H:%M}"
+        if name == "battery":
+            dev = sh(["upower", "-e"]).split("\n")
+            bat = next((d for d in dev if "BAT" in d), "")
+            if not bat:
+                return "This PC has no battery.", ""
+            info = sh(["upower", "-i", bat])
+            keep = [line.strip() for line in info.split("\n") if re.match(r"\s*(state|percentage|time to|capacity)", line)]
+            return "; ".join(keep), "Battery"
+        if name == "system_info":
+            mem = sh(["free", "-h"]).split("\n")[1].split()
+            disk = sh(["df", "-h", "--output=avail,size", os.path.expanduser("~")]).split("\n")[-1].split()
+            up = sh(["uptime", "-p"])
+            ver = sh(["sh", "-c", ". /etc/fendaros-release; echo FendarOS $VERSION build $BUILD"])
+            return f"{ver}. Memory: {mem[2]} used of {mem[1]}. Free space in Home: {disk[0]} of {disk[1]}. {up}.", "System info"
+        if name == "screen_time":
+            data = json.loads(sh(["/usr/local/bin/fendaros-screentime", "--print"], timeout=20) or "{}")
+            today = data.get("today", {})
+            apps = ", ".join(f"{x['name']} {x['seconds'] // 60} min" for x in today.get("apps", [])[:5])
+            return f"Screen time today: {today.get('total', 0) // 60} minutes. Top apps: {apps or 'none yet'}.", "Screen Time"
+        if name == "find_files":
+            q = str(a.get("query", ""))
+            out = sh(["baloosearch6", "--limit", "8", q]) if shutil.which("baloosearch6") else ""
+            paths = [p for p in out.split("\n") if p.startswith("/")]
+            if not paths:
+                home = os.path.expanduser("~")
+                out = sh(["find", home, "-maxdepth", "5", "-iname", f"*{q}*", "-not", "-path", "*/.*"], timeout=20)
+                paths = [p for p in out.split("\n") if p][:8]
+            return ("Found: " + "; ".join(paths)) if paths else f"No files found for {q}.", f"Found {len(paths)} files" if paths else ""
+        if name == "open_file":
+            path = os.path.expanduser(str(a.get("path", "")))
+            if not os.path.exists(path):
+                return f"{path} does not exist.", ""
+            start(["xdg-open", path])
+            return f"Opened {path}.", f"Opened {os.path.basename(path)}"
+        if name == "media":
+            return mpris(a.get("action", "play_pause")), "Music"
+        if name == "calculate":
+            return calc(str(a.get("expression", ""))), ""
+        if name == "open_settings":
+            page = str(a.get("page", "")).lower()
+            kcm = next((v for k, v in SETTINGS_PAGES.items() if k in page), "")
+            start(["systemsettings", kcm] if kcm else ["systemsettings"])
+            return "Opened Settings.", "Opened Settings"
+        if name == "copy_text":
+            text = str(a.get("text", ""))
+            sh(["busctl", "--user", "call", "org.kde.klipper", "/klipper", "org.kde.klipper.klipper",
+                "setClipboardContents", "s", text])
+            return "Copied to the clipboard.", "Copied — paste with Ctrl+V"
+        if name == "lock_screen":
+            sh(["loginctl", "lock-session"])
+            return "Locked.", "Locked"
+        if name == "power":
+            if a.get("action") == "sleep":
+                start(["systemctl", "suspend"])
+                return "The PC is going to sleep.", "Sleep"
+            method = {"restart": "promptReboot", "shutdown": "promptShutDown"}.get(a.get("action"), "promptShutDown")
+            sh(["busctl", "--user", "call", "org.kde.LogoutPrompt", "/LogoutPrompt", "org.kde.LogoutPrompt", method])
+            return "Showed the power screen; the user confirms there.", "Power screen"
+    except Exception as e:      # a tool must never take the assistant down
+        return f"That didn't work: {e}", ""
+    return f"Unknown action {name}.", ""
+
+
+# ------------------------------------------------------------ talking
+def user_name():
+    try:
+        with open(ME, encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("name="):
+                    return line.split("=", 1)[1].strip().split()[0]
+    except OSError:
+        pass
+    u = pwd.getpwuid(os.getuid())
+    full = (u.pw_gecos or "").split(",")[0].strip() or u.pw_name
+    return full.split()[0]
+
+
+def system_prompt():
+    return (
+        f"You are the FendarOS Assistant, built into FendarOS (a Linux desktop based on Debian, with KDE Plasma). "
+        f"You run offline on this laptop, so you know nothing after your training and cannot look things up; "
+        f"for news, weather or prices, offer to search the web. "
+        f"The user is {user_name()}; each message ends with the current date and time in brackets. "
+        "Be warm, clear and brief: one to three short sentences unless asked for more. "
+        "When the user asks you to do something on the PC, use a tool; never claim you did something without one. "
+        "For any sum or percentage, use the calculate tool. "
+        "FendarOS tips you know: Win+C opens you, Win+S searches, Win+E files, Win+L locks, Win+Z snap layouts; "
+        "Control Center is at the top right; apps come from the App Store; Screen Time and Backups are apps in Start."
+    )
+
+
+def with_time(messages):
+    """Add the date and time to the newest question (kept out of the instructions,
+    which then stay the same and are read only once)."""
+    out = list(messages)
+    for i in range(len(out) - 1, -1, -1):
+        if out[i]["role"] == "user":
+            out[i] = dict(out[i], content=f"{out[i]['content']}\n\n[{dt.datetime.now():%A %d %B %Y, %H:%M}]")
+            break
+    return out
+
+
+class Brain:
+    def __init__(self):
+        self.server = Server()
+        self.history = []
+
+    def ensure(self):
+        key = chosen_model()
+        if not have_brain(key):
+            raise FileNotFoundError("brain missing")
+        self.server.start(model_path(key))
+
+    def warm_up(self):
+        """Read the instructions once, so the first question is answered sooner."""
+        try:
+            self.ensure()
+            body = {"messages": [{"role": "system", "content": system_prompt()}, {"role": "user", "content": "Hi"}],
+                    "tools": TOOLS, "max_tokens": 1, "cache_prompt": True,
+                    "chat_template_kwargs": {"enable_thinking": False}}
+            req = urllib.request.Request(self.server.url("/v1/chat/completions"), data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            urllib.request.urlopen(req, timeout=600).read()
+        except Exception:
+            pass
+
+    def ask(self, text, on_token, on_tool, stop):
+        self.ensure()
+        self.server.last_used = time.monotonic()
+        self.history.append({"role": "user", "content": text})
+        self.history = self.history[-14:]
+        for _ in range(5):
+            messages = [{"role": "system", "content": system_prompt()}] + with_time(self.history)
+            content, calls = self._stream(messages, on_token, stop)
+            if not calls:
+                self.history.append({"role": "assistant", "content": content})
+                return content
+            self.history.append({"role": "assistant", "content": content or "", "tool_calls": calls})
+            for call in calls:
+                fn = call["function"]
+                try:
+                    args = json.loads(fn.get("arguments") or "{}")
+                except ValueError:
+                    args = {}
+                result, note = run_tool(fn["name"], args)
+                if note:
+                    on_tool(note)
+                self.history.append({"role": "tool", "tool_call_id": call.get("id", fn["name"]), "content": result})
+        return ""
+
+    def _stream(self, messages, on_token, stop):
+        body = {"messages": messages, "tools": TOOLS, "stream": True, "cache_prompt": True,
+                "temperature": 0.6, "top_p": 0.85, "top_k": 20, "max_tokens": 900,
+                "chat_template_kwargs": {"enable_thinking": False}}
+        req = urllib.request.Request(self.server.url("/v1/chat/completions"), data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        content = ""
+        calls = {}
+        with urllib.request.urlopen(req, timeout=900) as r:
+            for raw in r:
+                if stop():
+                    break
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    delta = json.loads(data)["choices"][0].get("delta", {})
+                except (ValueError, KeyError, IndexError):
+                    continue
+                if delta.get("content"):
+                    content += delta["content"]
+                    on_token(content)
+                for tc in delta.get("tool_calls") or []:
+                    slot = calls.setdefault(tc.get("index", 0), {"id": "", "type": "function",
+                                                                 "function": {"name": "", "arguments": ""}})
+                    if tc.get("id"):
+                        slot["id"] = tc["id"]
+                    fn = tc.get("function") or {}
+                    slot["function"]["name"] += fn.get("name") or ""
+                    slot["function"]["arguments"] += fn.get("arguments") or ""
+        self.server.last_used = time.monotonic()
+        return content, [calls[i] for i in sorted(calls)]
+
+
+# ------------------------------------------------------------ the window
+def run_window():
+    from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+    from PyQt6.QtGui import QGuiApplication, QIcon
+    from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+    from PyQt6.QtQml import QQmlApplicationEngine
+    from PyQt6.QtQuick import QQuickWindow
+
+    key = f"fendaros-assistant-{os.getuid()}"
+    sock = QLocalSocket()
+    sock.connectToServer(key)
+    if sock.waitForConnected(300):          # already running: show/hide it
+        sock.write(b"toggle")
+        sock.waitForBytesWritten(300)
+        return 0
+
+    class Backend(QObject):
+        changed = pyqtSignal()
+        token = pyqtSignal(str)
+        note = pyqtSignal(str)
+        answered = pyqtSignal(str)
+        failed = pyqtSignal(str)
+        toggled = pyqtSignal()
+        progressChanged = pyqtSignal()
+
+        def __init__(self):
+            super().__init__()
+            self.brain = Brain()
+            self._busy = False
+            self._downloading = False
+            self._progress = 0.0
+            self._progressText = ""
+            self._stop = False
+            self.idle = QTimer(self)
+            self.idle.timeout.connect(self._idle_check)
+            self.idle.start(60_000)
+
+        @pyqtProperty(bool, notify=changed)
+        def ready(self):
+            return have_brain(chosen_model())
+
+        @pyqtProperty(bool, notify=changed)
+        def busy(self):
+            return self._busy
+
+        @pyqtProperty(bool, notify=changed)
+        def downloading(self):
+            return self._downloading
+
+        @pyqtProperty(float, notify=progressChanged)
+        def progress(self):
+            return self._progress
+
+        @pyqtProperty(str, notify=progressChanged)
+        def progressText(self):
+            return self._progressText
+
+        @pyqtProperty(str, notify=changed)
+        def model(self):
+            return chosen_model()
+
+        @pyqtProperty("QVariantList", constant=True)
+        def models(self):
+            cp = brain_conf()
+            return [{"key": s.split(":", 1)[1], "name": cp.get(s, "name"), "about": cp.get(s, "about"),
+                     "size": cp.get(s, "size")} for s in cp.sections() if s.startswith("model:")]
+
+        @pyqtProperty(str, constant=True)
+        def userName(self):
+            return user_name()
+
+        @pyqtSlot(str)
+        def setModel(self, k):
+            choose_model(k)
+            self.changed.emit()
+
+        @pyqtSlot()
+        def download(self):
+            if self._downloading:
+                return
+            self._downloading = True
+            self._stop = False
+            self.changed.emit()
+
+            def work():
+                try:
+                    get_brain(chosen_model(), self._set_progress, lambda: self._stop)
+                    threading.Thread(target=self.brain.warm_up, daemon=True).start()
+                except InterruptedError:
+                    pass
+                except Exception as e:
+                    self.failed.emit(f"Download stopped: {e}. It will carry on where it stopped when you try again.")
+                self._downloading = False
+                self.changed.emit()
+            threading.Thread(target=work, daemon=True).start()
+
+        def _set_progress(self, value, text):
+            self._progress = value
+            self._progressText = text
+            self.progressChanged.emit()
+
+        @pyqtSlot()
+        def cancel(self):
+            self._stop = True
+
+        @pyqtSlot()
+        def prepare(self):
+            """The window opened: get the brain going in the background."""
+            if have_brain(chosen_model()) and not self.brain.server.alive():
+                threading.Thread(target=self.brain.warm_up, daemon=True).start()
+
+        @pyqtSlot(str)
+        def ask(self, text):
+            if self._busy or not text.strip():
+                return
+            self._busy = True
+            self._stop = False
+            self.changed.emit()
+
+            def work():
+                try:
+                    answer = self.brain.ask(text, self.token.emit, self.note.emit, lambda: self._stop)
+                    self.answered.emit(answer)
+                except FileNotFoundError:
+                    self.failed.emit("The assistant needs its brain first: download it above.")
+                except Exception as e:
+                    self.failed.emit(f"Sorry, something went wrong: {e}")
+                self._busy = False
+                self.changed.emit()
+            threading.Thread(target=work, daemon=True).start()
+
+        @pyqtSlot()
+        def stop(self):
+            self._stop = True
+
+        @pyqtSlot()
+        def newChat(self):
+            self.brain.history = []
+
+        def _idle_check(self):
+            s = self.brain.server
+            if s.alive() and not self._busy and time.monotonic() - s.last_used > IDLE_STOP:
+                s.stop()
+
+        def shutdown(self):
+            self.brain.server.stop()
+
+    QQuickWindow.setDefaultAlphaBuffer(True)
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+    app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("fendaros-assistant")
+    app.setApplicationDisplayName("Assistant")
+    app.setDesktopFileName("fendaros-assistant")
+    app.setWindowIcon(QIcon.fromTheme("fendaros-assistant"))
+    app.setQuitOnLastWindowClosed(False)
+    backend = Backend()
+    server = QLocalServer()
+    QLocalServer.removeServer(key)
+    server.listen(key)
+
+    def incoming():
+        conn = server.nextPendingConnection()
+        conn.waitForReadyRead(300)
+        backend.toggled.emit()
+        conn.disconnectFromServer()
+    server.newConnection.connect(incoming)
+    engine = QQmlApplicationEngine()
+    engine.setInitialProperties({"backend": backend})
+    engine.load(QUrl.fromLocalFile(QML))
+    if not engine.rootObjects():
+        return 1
+    app.aboutToQuit.connect(backend.shutdown)
+    signal.signal(signal.SIGTERM, lambda *_: app.quit())
+    return app.exec()
+
+
+def main(argv):
+    if "--status" in argv:
+        for key in ("smart", "quick"):
+            print(f"{key}: {'ready' if have_brain(key) else 'not downloaded'}  ({model_path(key)})")
+        print(f"engine: {server_binary() or 'not downloaded'}; chosen: {chosen_model()}")
+        return 0
+    if "--checksums" in argv:       # for pinning in brain.conf
+        for section in ["runtime"] + [x for x in brain_conf().sections() if x.startswith("model:")]:
+            print(f"{section}: {expected_sha256(section) or 'unknown'}")
+        return 0
+    if "--download" in argv:
+        get_brain(chosen_model(), lambda f, t: print(f"\r{f * 100:5.1f}%  {t}", end="", flush=True), lambda: False)
+        print()
+        return 0
+    if "--ask" in argv:              # several questions: separate them with ";;"
+        brain = Brain()
+        try:
+            for text in " ".join(argv[argv.index("--ask") + 1:]).split(";;"):
+                began = time.monotonic()
+                print(f"> {text.strip()}")
+                answer = brain.ask(text.strip(), lambda t: None, lambda n: print(f"  [{n}]"), lambda: False)
+                print(f"{answer}\n  ({time.monotonic() - began:.1f} s)\n", flush=True)
+        finally:
+            brain.server.stop()
+        return 0
+    return run_window()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -28,7 +28,7 @@ Kirigami.ApplicationWindow {
     readonly property color accent: "#8b5cf6"
     readonly property var pages: [
         { key: "welcome", title: "Welcome", icon: "go-home" },
-        { key: "picture", title: "Your picture", icon: "user-identity" },
+        { key: "picture", title: "You", icon: "user-identity" },
         { key: "look", title: "Dark or light", icon: "preferences-desktop-theme-global" },
         { key: "face", title: "Face unlock", icon: "camera-web" },
         { key: "windows", title: "Windows apps", icon: "wine" },
@@ -364,8 +364,8 @@ Kirigami.ApplicationWindow {
                         ColumnLayout {
                             spacing: Kirigami.Units.gridUnit
                             PageTitle {
-                                text: "Your picture"
-                                subtitle: "It shows on the lock screen, on the login screen and at the bottom of Start."
+                                text: "You"
+                                subtitle: "Your picture shows on the lock screen, on the login screen and in Start. Tell FendarOS your name and birthday, and it will greet you and celebrate with you."
                             }
                             RowLayout {
                                 spacing: Kirigami.Units.gridUnit
@@ -396,7 +396,59 @@ Kirigami.ApplicationWindow {
                                     }
                                 }
                             }
-                            Kirigami.Heading { level: 3; text: "Or pick one of these"; Layout.topMargin: Kirigami.Units.largeSpacing }
+                            Card {
+                                id: youCard
+                                readonly property var bday: win.backend.birthday
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: 2
+                                    columnSpacing: Kirigami.Units.largeSpacing
+                                    rowSpacing: Kirigami.Units.largeSpacing
+                                    QQC2.Label { text: "Your name" }
+                                    QQC2.TextField {
+                                        id: callMe
+                                        Layout.fillWidth: true
+                                        text: win.backend.callMe
+                                        placeholderText: "What should FendarOS call you?"
+                                    }
+                                    QQC2.Label { text: "Your birthday" }
+                                    RowLayout {
+                                        QQC2.ComboBox {
+                                            id: bdayDay
+                                            model: ["Day"].concat(Array.from({ length: 31 }, (_, i) => String(i + 1)))
+                                            currentIndex: youCard.bday[0]
+                                        }
+                                        QQC2.ComboBox {
+                                            id: bdayMonth
+                                            model: ["Month", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+                                            currentIndex: youCard.bday[1]
+                                        }
+                                        QQC2.TextField {
+                                            id: bdayYear
+                                            Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+                                            placeholderText: "Year"
+                                            text: youCard.bday[2] > 0 ? String(youCard.bday[2]) : ""
+                                            inputMethodHints: Qt.ImhDigitsOnly
+                                            validator: IntValidator { bottom: 1900; top: 2100 }
+                                        }
+                                    }
+                                }
+                                Bullet { icon: "view-calendar-birthday"; text: "On your birthday FendarOS celebrates with you when you sign in, and the lock screen wishes you a happy birthday. The year is optional." }
+                                RowLayout {
+                                    QQC2.Button {
+                                        text: "Save"
+                                        icon.name: "document-save"
+                                        highlighted: true
+                                        onClicked: win.backend.saveYou(callMe.text, bdayDay.currentIndex, bdayMonth.currentIndex, parseInt(bdayYear.text) || 0)
+                                    }
+                                    QQC2.Button {
+                                        text: "Preview the celebration"
+                                        icon.name: "view-calendar-birthday"
+                                        onClicked: win.backend.previewBirthday()
+                                    }
+                                }
+                            }
+                            Kirigami.Heading { level: 3; text: "Or pick one of these pictures"; Layout.topMargin: Kirigami.Units.largeSpacing }
                             Flow {
                                 Layout.fillWidth: true
                                 spacing: Kirigami.Units.largeSpacing

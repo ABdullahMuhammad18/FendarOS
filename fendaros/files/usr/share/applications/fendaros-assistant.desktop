@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Assistant
+GenericName=Ask anything
+Comment=Ask anything, or tell your PC what to do. Runs on this PC, works offline.
+Exec=/usr/local/bin/fendaros-assistant
+Icon=fendaros-assistant
+Categories=Utility;
+Keywords=AI;assistant;siri;copilot;chat;ask;help;
+X-KDE-Shortcuts=Meta+C
+StartupNotify=false

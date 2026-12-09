@@ -1,0 +1,11 @@
+[Unit]
+Description=FendarOS: is it your birthday? (at sign-in, and every hour)
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=25s
+OnCalendar=hourly
+AccuracySec=30s
+
+[Install]
+WantedBy=graphical-session.target
