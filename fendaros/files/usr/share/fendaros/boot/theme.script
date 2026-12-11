@@ -69,10 +69,10 @@ if (state == "os_starting" && firmware_logo) {
 }
 
 // timings in frames (Plymouth draws 50 a second)
-HOLD = 30;          // firmware logo alone: 0.6 s
+HOLD = fw_hold;     // firmware logo alone: 0.6 s (30 frames; tests may set more)
 FADE = 20;          // cross-fade to FendarOS: 0.4 s (FendarOS fully shown at 1 s)
 if (reduced_motion) {
-    HOLD = 40;
+    HOLD = fw_hold + 10;
     FADE = 0;
 }
 

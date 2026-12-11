@@ -102,18 +102,22 @@ check_inside() {  # check_inside FILE W H : drawn content stays clear of the edg
 
 # ---------------------------------------------------------------- 1080p: every state
 start_x 1920x1080
-theme fendaros-t-handoff 1920x1080 --firmware-logo "$FIX" --firmware-offset 810,420 --reduced-motion no
-run fendaros-t-handoff boot 0.25:boot-0-firmware 0.75:boot-1-crossfade 1.6:boot-2-starting 1.9:boot-3-starting-later
+# a warm-up run first (a cold test machine draws its first frame late), and the
+# firmware logo held for 2 s instead of 0.6 s, so the pictures are not a race
+theme fendaros-t-handoff 1920x1080 --firmware-logo "$FIX" --firmware-offset 810,420 --reduced-motion no --firmware-hold 2
+run fendaros-t-handoff boot 1:warm-up
+# (moving line: pictures half a cycle apart, 0.75 s, so the line has always moved)
+run fendaros-t-handoff boot 0.8:boot-0-firmware 2.2:boot-1-crossfade 3.0:boot-2-starting 3.75:boot-3-starting-later
 theme fendaros-t-plain 1920x1080 --firmware-logo none --reduced-motion no
 run fendaros-t-plain boot 1.6:boot-no-firmware-logo
-run fendaros-t-plain shutdown 0.9:shutdown 1.2:shutdown-later
+run fendaros-t-plain shutdown 0.9:shutdown 1.65:shutdown-later
 run fendaros-t-plain reboot 0.9:restart
 run fendaros-t-plain updates 0.9:updates
 run fendaros-t-plain boot wait:0.6 msg:"Checking the file system on /dev/nvme0n1p2" 1.4:recovery
 run fendaros-t-plain boot wait:0.6 pw 1.6:password
-theme fendaros-t-still 1920x1080 --firmware-logo "$FIX" --firmware-offset 810,420 --reduced-motion yes
-run fendaros-t-still boot 0.3:still-0-firmware 1.5:still-1-starting 1.8:still-2-starting-later
-run fendaros-t-still shutdown 0.5:still-shutdown 0.8:still-shutdown-later
+theme fendaros-t-still 1920x1080 --firmware-logo "$FIX" --firmware-offset 810,420 --reduced-motion yes --firmware-hold 2
+run fendaros-t-still boot 0.8:still-0-firmware 3.0:still-1-starting 3.75:still-2-starting-later
+run fendaros-t-still shutdown 0.5:still-shutdown 1.25:still-shutdown-later
 
 for s in boot-0-firmware boot-1-crossfade boot-2-starting boot-no-firmware-logo shutdown restart updates recovery password still-1-starting still-shutdown; do
     check_shot "$s" 40

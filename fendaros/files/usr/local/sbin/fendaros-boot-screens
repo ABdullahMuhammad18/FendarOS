@@ -15,6 +15,7 @@
 
 generate options (for tests): --out DIR  --lang LANG  --native WxH
     --reduced-motion yes|no|auto  --firmware-logo FILE|none  --firmware-offset X,Y
+    --firmware-hold SECONDS (how long the firmware logo stays alone; 0.6)
 
 The PC maker's logo is read from this PC's own firmware (the ACPI BGRT table,
 the image the firmware shows while starting) and kept in the generated theme
@@ -203,7 +204,7 @@ def to_png(src, dst):
 
 
 # ------------------------------------------------------------------ generate
-def generate(out=THEME_DIR, lang=None, native=None, motion=None, logo="auto", offset=None, name="fendaros"):
+def generate(out=THEME_DIR, lang=None, native=None, motion=None, logo="auto", offset=None, name="fendaros", hold=0.6):
     conf = settings()
     lang = language(lang)
     words = strings(lang)
@@ -244,6 +245,7 @@ def generate(out=THEME_DIR, lang=None, native=None, motion=None, logo="auto", of
             f"fw_y = {fw[2] if fw else -1};",
             f"fw_native_w = {nw};",
             f"fw_native_h = {nh};",
+            f"fw_hold = {max(1, int(round(hold * 50)))};",
             "",
         ]
         with open(os.path.join(SHARE, "theme.script"), encoding="utf-8") as f:
@@ -446,7 +448,7 @@ def main(argv):
         info = generate(out=opt("--out", THEME_DIR), lang=opt("--lang"), native=size(opt("--native")),
                         motion=opt("--reduced-motion"), logo=opt("--firmware-logo", "auto"),
                         offset=tuple(int(x) for x in off.split(",")) if off else None,
-                        name=opt("--name", "fendaros"))
+                        name=opt("--name", "fendaros"), hold=float(opt("--firmware-hold", "0.6")))
         print(json.dumps({k: v for k, v in info.items() if k != "inputs"}))
         return 0
     if cmd == "sync":
