@@ -106,11 +106,12 @@ start_x 1920x1080
 # firmware logo held for 2 s instead of 0.6 s, so the pictures are not a race
 theme fendaros-t-handoff 1920x1080 --firmware-logo "$FIX" --firmware-offset 810,420 --reduced-motion no --firmware-hold 2
 run fendaros-t-handoff boot 1:warm-up
-# (moving line: pictures half a cycle apart, 0.75 s, so the line has always moved)
-run fendaros-t-handoff boot 0.8:boot-0-firmware 2.2:boot-1-crossfade 3.0:boot-2-starting 3.75:boot-3-starting-later
+# (moving line: two later pictures, 0.75 s and 1.3 s on, so one of them always
+#  catches the line somewhere else, whatever the test machine's timing)
+run fendaros-t-handoff boot 0.8:boot-0-firmware 2.2:boot-1-crossfade 3.0:boot-2-starting 3.75:boot-3-starting-later 4.3:boot-4-starting-later
 theme fendaros-t-plain 1920x1080 --firmware-logo none --reduced-motion no
 run fendaros-t-plain boot 1.6:boot-no-firmware-logo
-run fendaros-t-plain shutdown 0.9:shutdown 1.65:shutdown-later
+run fendaros-t-plain shutdown 0.9:shutdown 1.65:shutdown-later 2.2:shutdown-later2
 run fendaros-t-plain reboot 0.9:restart
 run fendaros-t-plain updates 0.9:updates
 run fendaros-t-plain boot wait:0.6 msg:"Checking the file system on /dev/nvme0n1p2" 1.4:recovery
@@ -122,8 +123,10 @@ run fendaros-t-still shutdown 0.5:still-shutdown 1.25:still-shutdown-later
 for s in boot-0-firmware boot-1-crossfade boot-2-starting boot-no-firmware-logo shutdown restart updates recovery password still-1-starting still-shutdown; do
     check_shot "$s" 40
 done
-same "$OUT/boot-2-starting.png" "$OUT/boot-3-starting-later.png" && fail "the line does not move while starting"
-same "$OUT/shutdown.png" "$OUT/shutdown-later.png" && fail "the line does not move while shutting down"
+same "$OUT/boot-2-starting.png" "$OUT/boot-3-starting-later.png" && same "$OUT/boot-2-starting.png" "$OUT/boot-4-starting-later.png" \
+    && fail "the line does not move while starting"
+same "$OUT/shutdown.png" "$OUT/shutdown-later.png" && same "$OUT/shutdown.png" "$OUT/shutdown-later2.png" \
+    && fail "the line does not move while shutting down"
 same "$OUT/still-1-starting.png" "$OUT/still-2-starting-later.png" || fail "reduced motion: the start-up screen still moves"
 same "$OUT/still-shutdown.png" "$OUT/still-shutdown-later.png" || fail "reduced motion: the shutdown screen still moves"
 same "$OUT/boot-0-firmware.png" "$OUT/boot-2-starting.png" && fail "the firmware logo never gives way to FendarOS"
