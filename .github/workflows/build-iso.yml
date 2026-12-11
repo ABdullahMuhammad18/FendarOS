@@ -24,7 +24,7 @@ jobs:
       - name: Install checkers
         run: |
           sudo apt-get update -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 || sudo apt-get update -qq -o Acquire::Retries=3
-          sudo apt-get install -y -qq shellcheck python3-yaml desktop-file-utils plymouth plymouth-x11 plymouth-label xvfb imagemagick xdotool grub-common \
+          sudo apt-get install -y -qq shellcheck python3-yaml desktop-file-utils plymouth plymouth-x11 plymouth-label xvfb imagemagick xdotool grub-common python3-pyqt6 \
             libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 fonts-inter >/dev/null
           for i in 1 2 3; do pip install --quiet --no-cache-dir --retries 5 PySide6 && break; sleep 10; done
       - name: Scripts, configs, layout, QML
