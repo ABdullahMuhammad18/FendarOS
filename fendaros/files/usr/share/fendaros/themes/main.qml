@@ -70,6 +70,7 @@ Kirigami.ApplicationWindow {
                         required property var modelData
                         readonly property bool chosen: win.st.look === modelData.key
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 1
                         spacing: win.u * 0.3
                         Rectangle {
                             Layout.fillWidth: true
@@ -178,6 +179,7 @@ Kirigami.ApplicationWindow {
                         required property var modelData
                         readonly property bool chosen: win.st.wallpaper === modelData.path
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 1
                         spacing: win.u * 0.25
                         Rectangle {
                             Layout.fillWidth: true
@@ -202,6 +204,8 @@ Kirigami.ApplicationWindow {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignTop
                     spacing: win.u * 0.25
                     Rectangle {
                         Layout.fillWidth: true

@@ -165,15 +165,22 @@ Window {
                         Layout.topMargin: win.u * 0.3
                         Repeater {
                             model: wx.w.days || []
-                            ColumnLayout {
+                            Item {
                                 required property var modelData
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.alignment: Qt.AlignTop
+                                implicitHeight: day.implicitHeight
+                            ColumnLayout {
+                                id: day
+                                anchors.horizontalCenter: parent.horizontalCenter
                                 spacing: 2
                                 QQC2.Label { text: modelData.name; color: Qt.rgba(1, 1, 1, 0.7); font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
                                 Kirigami.Icon { source: modelData.icon; Layout.preferredWidth: win.u * 1.5; Layout.preferredHeight: win.u * 1.5; Layout.alignment: Qt.AlignHCenter }
                                 QQC2.Label { text: win.temp(modelData.max); color: "white"; Layout.alignment: Qt.AlignHCenter }
                                 QQC2.Label { text: win.temp(modelData.min); color: Qt.rgba(1, 1, 1, 0.55); font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
                                 QQC2.Label { visible: modelData.rain >= 30; text: "💧" + modelData.rain + "%"; color: "#7dd3fc"; font: Kirigami.Theme.smallFont; Layout.alignment: Qt.AlignHCenter }
+                            }
                             }
                         }
                     }
@@ -189,7 +196,7 @@ Window {
                     panel: win
                     id: cal
                     key: "calendar"
-                    icon: "view-calendar"
+                    icon: "office-calendar"
                     clickable: false
                     property int shift: 0
                     readonly property date first: new Date(win.now.getFullYear(), win.now.getMonth() + shift, 1)
@@ -240,7 +247,7 @@ Window {
                     panel: win
                     id: music
                     key: "music"
-                    icon: "media-album-cover"
+                    icon: "audio-x-generic"
                     clickable: false
                     readonly property var m: win.d.music || {}
                     Small { visible: !music.m.title; text: "Nothing playing. Music and videos you play show up here." }
@@ -343,7 +350,7 @@ Window {
                 Card {
                     panel: win
                     key: "note"
-                    icon: "knotes"
+                    icon: "document-edit"
                     clickable: false
                     QQC2.TextArea {
                         id: note

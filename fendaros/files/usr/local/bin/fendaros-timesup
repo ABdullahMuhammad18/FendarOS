@@ -72,7 +72,8 @@ def main(argv):
     wake.timeout.connect(lambda: None)
     wake.start(250)
     engine = QQmlApplicationEngine()
-    engine.setInitialProperties({"backend": Backend()})
+    backend = Backend()          # keep a reference, or Python frees it under the window
+    engine.setInitialProperties({"backend": backend})
     engine.load(QUrl.fromLocalFile(QML))
     if not engine.rootObjects():
         return 1

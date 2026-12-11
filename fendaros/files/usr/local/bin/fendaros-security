@@ -283,7 +283,8 @@ def main():
     app.setDesktopFileName("fendaros-security")
     app.setWindowIcon(QIcon.fromTheme("fendaros-security"))
     engine = QQmlApplicationEngine()
-    engine.setInitialProperties({"backend": Backend()})
+    backend = Backend()          # keep a reference, or Python frees it under the window
+    engine.setInitialProperties({"backend": backend})
     engine.load(QUrl.fromLocalFile(QML))
     if not engine.rootObjects():
         return 1

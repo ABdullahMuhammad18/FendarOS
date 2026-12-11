@@ -80,7 +80,8 @@ KW=kwriteconfig6
 command -v "$KW" >/dev/null || KW=kwriteconfig5
 
 # Another colour theme: this account's own copies of the colour scheme and the
-# widget style, with the violet swapped for the chosen colour.
+# widget style, with the violet swapped for the chosen colour. (The glass
+# widget style keeps its light and dark versions in one folder, MacTahoe.)
 read -r RGB1 RGB2 RGB3 HEX1 HEX2 <<< "$(accent_colours "$ACCENT")"
 if [[ "$ACCENT" != violet ]]; then
     name="FendarOS${ACCENT^}${VARIANT^}"
@@ -91,14 +92,22 @@ if [[ "$ACCENT" != violet ]]; then
             -e "s/^Name=.*/Name=FendarOS ${ACCENT^} ${VARIANT^}/" "$src" > "$HOME/.local/share/color-schemes/$name.colors"
         SCHEME="$name"
     fi
-    if [[ -d "/usr/share/Kvantum/$KV" ]]; then
-        rm -rf "$CONF/Kvantum/$name"
-        mkdir -p "$CONF/Kvantum/$name"
-        for f in "/usr/share/Kvantum/$KV/$KV".*; do
-            [[ -e "$f" ]] || continue
-            sed -e "s/#8[bB]5[cC][fF]6/$HEX1/g" -e "s/#[aA]78[bB][fF][aA]/$HEX2/g" "$f" > "$CONF/Kvantum/$name/$name.${f##*.}"
+    kvsrc=""
+    for d in "/usr/share/Kvantum/MacTahoe" "/usr/share/Kvantum/$KV"; do
+        if [[ -f "$d/$KV.kvconfig" ]]; then kvsrc="$d"; break; fi
+    done
+    if [[ -n "$kvsrc" ]]; then
+        base="FendarOS${ACCENT^}"
+        rm -rf "${CONF:?}/Kvantum/$base"
+        mkdir -p "$CONF/Kvantum/$base"
+        for v in MacTahoe MacTahoeDark; do
+            for f in "$kvsrc/$v".kvconfig "$kvsrc/$v".svg; do
+                [[ -e "$f" ]] || continue
+                sed -e "s/#8[bB]5[cC][fF]6/$HEX1/g" -e "s/#[aA]78[bB][fF][aA]/$HEX2/g" "$f" \
+                    > "$CONF/Kvantum/$base/$base${v#MacTahoe}.${f##*.}"
+            done
         done
-        KV="$name"
+        KV="$base${KV#MacTahoe}"
     fi
 fi
 
@@ -110,13 +119,15 @@ fi
 mkdir -p "$CONF/Kvantum"
 printf '[General]\ntheme=%s\n' "$KV" > "$CONF/Kvantum/kvantum.kvconfig"
 
-plasma-apply-colorscheme "$SCHEME" >/dev/null 2>&1 || true
+# the accent first: applying a colour scheme tints it with the accent colour set
+"$KW" --file kdeglobals --group General --key AccentColor "$RGB1"
+plasma-apply-colorscheme --accent-color "$HEX1" "$SCHEME" >/dev/null 2>&1 \
+    || plasma-apply-colorscheme "$SCHEME" >/dev/null 2>&1 || true
 plasma-apply-desktoptheme "$PLASMA" >/dev/null 2>&1 || true
 plasma-apply-cursortheme breeze_cursors >/dev/null 2>&1 || true
 "$KW" --file kdeglobals --group KDE --key widgetStyle "$STYLE"
 "$KW" --file kdeglobals --group Icons --key Theme "$ICONS"
 "$KW" --file kdeglobals --group KDE --key LookAndFeelPackage "$LNF"
-"$KW" --file kdeglobals --group General --key AccentColor "$RGB1"
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key library org.kde.kwin.aurorae
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key theme "$DECO"
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft XIA

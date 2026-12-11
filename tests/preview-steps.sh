@@ -324,11 +324,13 @@ sleep 7
 shot 27a-themes
 kill $p 2>/dev/null; sleep 1
 { echo "== ocean"; fendaros-apply-theme --accent ocean; grep -E "^(ColorScheme|AccentColor)=" "$HOME/.config/kdeglobals"
+  grep -A2 "^\[Colors:Selection\]" "$HOME/.config/kdeglobals"; find "$HOME/.config/Kvantum" -type f
   cat "$HOME/.config/Kvantum/kvantum.kvconfig"; ls "$HOME/.local/share/color-schemes/" "$HOME/.config/Kvantum/"
   echo "== sounds"; fendaros-themes --sounds fendaros-marimba bubble; grep -A3 "^\[Sounds\]" "$HOME/.config/kdeglobals"; ls -l "$HOME/.local/share/sounds/fendaros-custom/stereo/"
   echo "== state"; fendaros-themes --print; } > "$OUT/themes.txt" 2>&1
 cat "$OUT/themes.txt"
 grep -q "^ColorScheme=FendarOSOceanDark" "$HOME/.config/kdeglobals" || echo "FAIL: the Ocean colour theme was not applied" | tee -a "$OUT/themes.txt"
+grep -q "^theme=FendarOSOceanDark" "$HOME/.config/Kvantum/kvantum.kvconfig" || echo "FAIL: the Ocean widget style was not applied" | tee -a "$OUT/themes.txt"
 fendaros-themes > "$OUT/themes2.log" 2>&1 &
 p=$!
 sleep 7

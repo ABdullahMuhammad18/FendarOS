@@ -4,8 +4,9 @@ name: Assistant engines
 # (whisper.cpp's whisper-cli, MIT licence). Upstream has no Linux build, so it
 # is built here on Debian 13 for any x86-64 PC with AVX2 (Intel 2013 and later),
 # as one self-contained program, tested on a speech sample, and kept on the
-# "assistant-engines" release. fendaros-assistant checks GitHub's checksum of
-# the file when it downloads it.
+# "assistant-engines" release. fendaros-assistant checks the file against the
+# checksum pinned in fendaros/files/usr/share/fendaros/assistant/brain.conf
+# ([voice] sha256): after building a new version, put its checksum there.
 on:
   push:
     branches: [dev, main]
@@ -66,5 +67,10 @@ jobs:
               --title "Assistant engines (downloaded by the Assistant)" \
               --notes "Programs FendarOS's Assistant downloads the first time they are needed. whisper-cli: whisper.cpp (MIT, https://github.com/ggml-org/whisper.cpp) built on Debian 13 for x86-64 with AVX2. Not a FendarOS release."
           fi
-          gh release upload assistant-engines "whisper-cli-$WHISPER_TAG-linux-x64.tar.gz" --clobber
+          # a published file is never replaced (the Assistant checks its pinned checksum)
+          if gh release view assistant-engines --json assets --jq '.assets[].name' | grep -qx "whisper-cli-$WHISPER_TAG-linux-x64.tar.gz"; then
+            echo "whisper-cli-$WHISPER_TAG-linux-x64.tar.gz is already published: kept as it is"
+          else
+            gh release upload assistant-engines "whisper-cli-$WHISPER_TAG-linux-x64.tar.gz"
+          fi
           gh release view assistant-engines --json assets --jq '.assets[] | "\(.name) \(.digest)"'
