@@ -1,0 +1,21 @@
+Package: fendaros
+Architecture: all
+Version: 1.0.34
+Priority: optional
+Section: misc
+Maintainer: FendarOS <updates@fendaro.online>
+Depends: bash, coreutils, kde-plasma-desktop, plasma-workspace, kwin-wayland, sddm, sddm-theme-breeze, plymouth, qt6-style-kvantum, papirus-icon-theme, fonts-inter, kdialog, plasma-widgets-addons, python3, apparmor, ufw, deja-dup, libnotify-bin, python3-dbus, python3-gi, gnome-snapshot
+Recommends: qml6-module-qt5compat-graphicaleffects, qml6-module-qtquick-effects, qml6-module-org-kde-kirigamiaddons-components, qml6-module-qtquick-dialogs, accountsservice, python3-pyqt6, python3-pyqt6.qtquick, qml6-module-org-kde-kirigami, kde-config-sddm, plasma-nm, plasma-pa, powerdevil, bluedevil, kscreen, kinfocenter, systemsettings, xdg-desktop-portal-kde, xdg-desktop-portal-gtk, plasma-browser-integration, plasma-discover, plasma-discover-backend-flatpak, plasma-systemmonitor, kde-config-flatpak, kde-config-gtk-style, breeze-gtk-theme, kwalletmanager, libpam-kwallet5, polkit-kde-agent-1, dolphin, konsole, kwrite, ark, gwenview, okular, kcalc, kde-spectacle, haruna, ffmpegthumbs, kdegraphics-thumbnailers, kio-extras, partitionmanager, firefox-esr, plymouth-themes, fonts-noto-core, fonts-noto-color-emoji, fonts-jetbrains-mono, pipewire-audio, wireplumber, network-manager, flatpak, fastfetch, btop, zram-tools, systemd-timesyncd, power-profiles-daemon, curl, wget, git, ca-certificates, unzip, p7zip-full, librsvg2-bin, apparmor-utils, apparmor-profiles, apparmor-profiles-extra, plasma-firewall, unattended-upgrades, apt-listchanges, fwupd, plasma-discover-backend-fwupd, metadata-cleaner, mat2, keepassxc-full, webext-keepassxc-browser, torbrowser-launcher, onionshare, network-manager-openvpn, wireguard-tools, uxplay, avahi-daemon, gnome-network-displays, kdeconnect, maliit-keyboard, iio-sensor-proxy, timeshift, bleachbit
+Filename: pool/main/f/fendaros/fendaros_1.0.34_all.deb
+Size: 9439684
+MD5sum: 2e11118a66c4211197f5bb510dd0989c
+SHA1: 8dcdedbe9b59d4e75b96906f7780fc102d58e3ee
+SHA256: e857be65a93998349de21b7d785cc6947595a03cc2b1ef3a1cfd30543c86ee98
+SHA512: 9fbdddd11611a67458ba17a81e1c142e79f90e567188f451d5a6e8630970e78042433c22542302bac21620846669489aa3da6fc9d706b28c526ff856fb23b443
+Homepage: https://github.com/ABdullahMuhammad18/FendarOS
+Description: FendarOS: look, tools and settings
+ FendarOS's own parts on top of Debian 13 and KDE Plasma: the glass look,
+ top bar, Control Center, Start menu, lock and login screens, boot screen,
+ face unlock and Windows-app helpers, and FendarOS's settings. Updating this
+ package updates FendarOS.
+

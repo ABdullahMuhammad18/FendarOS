@@ -1,0 +1,28 @@
+Architectures: amd64 all
+Codename: stable
+Components: main
+Date: Fri, 11 Dec 2026 18:32:55 +0000
+Description: FendarOS updates
+Label: FendarOS
+Origin: FendarOS
+Suite: stable
+MD5Sum:
+ 7cc537447497f1ba77100c1e2a94d1d6             2590 main/binary-all/Packages
+ 1de85fc562fc102a804fa14fc5379eb1             1413 main/binary-all/Packages.gz
+ 7cc537447497f1ba77100c1e2a94d1d6             2590 main/binary-amd64/Packages
+ 1de85fc562fc102a804fa14fc5379eb1             1413 main/binary-amd64/Packages.gz
+SHA1:
+ eb63dc50444e57d1fc423652a5272e50b7ca48b6             2590 main/binary-all/Packages
+ f2f63144bfb007a4e6cb03d143c3dc111a41ad72             1413 main/binary-all/Packages.gz
+ eb63dc50444e57d1fc423652a5272e50b7ca48b6             2590 main/binary-amd64/Packages
+ f2f63144bfb007a4e6cb03d143c3dc111a41ad72             1413 main/binary-amd64/Packages.gz
+SHA256:
+ 55cf31360acacc3b87af6150daf0ef50bd7e2551032aee78744caf07017a784f             2590 main/binary-all/Packages
+ 2855df4886f6fd0d05ea3f3b1db50895da3ee6c80cd29edee0151e9a3f39041c             1413 main/binary-all/Packages.gz
+ 55cf31360acacc3b87af6150daf0ef50bd7e2551032aee78744caf07017a784f             2590 main/binary-amd64/Packages
+ 2855df4886f6fd0d05ea3f3b1db50895da3ee6c80cd29edee0151e9a3f39041c             1413 main/binary-amd64/Packages.gz
+SHA512:
+ 312e20e72b9a0b8d9609d7458aa329f33167e92462f2621c970a6a3cc46c8f6b417eab678b971c96d93f5e5d9984a928dc679a88fc9ade681d5fa956b85abd54             2590 main/binary-all/Packages
+ 1553e285d75c8fb782507feaa3b33d9d41bcad61ed2f33f7e2350bb95091325220015a7a2da7735cee157291c14cca0462ff9979d6663dfc91e5395f347f7e23             1413 main/binary-all/Packages.gz
+ 312e20e72b9a0b8d9609d7458aa329f33167e92462f2621c970a6a3cc46c8f6b417eab678b971c96d93f5e5d9984a928dc679a88fc9ade681d5fa956b85abd54             2590 main/binary-amd64/Packages
+ 1553e285d75c8fb782507feaa3b33d9d41bcad61ed2f33f7e2350bb95091325220015a7a2da7735cee157291c14cca0462ff9979d6663dfc91e5395f347f7e23             1413 main/binary-amd64/Packages.gz
