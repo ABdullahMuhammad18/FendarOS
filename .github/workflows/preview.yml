@@ -68,6 +68,7 @@ jobs:
             test -x /usr/local/sbin/fendaros-boot-screens && test -s /usr/share/plymouth/themes/fendaros/text-starting.png && grep -q "^ShowDelay=0" /etc/plymouth/plymouthd.conf   # start-up and shutdown screens
             test -L /etc/systemd/system/graphical.target.wants/fendaros-boot-ok.service && grep -q "^handoff=true" /usr/share/sddm/themes/fendaros/theme.conf.user && test -x /etc/grub.d/05_fendaros_recovery   # hand-off, menu after a failed start
             test -L /etc/systemd/user/graphical-session.target.wants/fendaros-session-watch.service && grep -q "^fendarospowerscreenEnabled=true" /etc/xdg/kwinrc   # sign-out / shutdown / restart screen
+            dpkg -s systemd-timesyncd >/dev/null && test -L /etc/systemd/system/sysinit.target.wants/systemd-timesyncd.service   # clock set from the internet
             grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null

@@ -66,6 +66,8 @@ flatpak
 fastfetch
 btop
 zram-tools
+# keeps the clock right (signed updates need the right date)
+systemd-timesyncd
 power-profiles-daemon
 curl
 wget

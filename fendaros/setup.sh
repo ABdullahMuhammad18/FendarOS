@@ -392,9 +392,17 @@ PERCENT=50
 PRIORITY=100
 EOF
     systemctl enable zramswap.service >/dev/null 2>&1 || true
+    # The clock: set from the internet, and the PC's hardware clock kept in UTC.
+    # (Windows keeps local time there; read as UTC, the clock is hours behind and
+    # signed updates are refused as "Not live until ...".)
+    systemctl enable systemd-timesyncd.service >/dev/null 2>&1 || true
+    if [[ $CHROOT -eq 0 ]]; then
+        timedatectl set-local-rtc 0 >/dev/null 2>&1 || true
+        timedatectl set-ntp true >/dev/null 2>&1 || true
+    fi
     systemctl enable fstrim.timer >/dev/null 2>&1 || true
     if systemctl list-unit-files thermald.service >/dev/null 2>&1; then systemctl enable thermald.service >/dev/null 2>&1 || true; fi
-    ok "zram swap, SSD trim, thermal control"
+    ok "zram swap, SSD trim, thermal control, clock set from the internet"
 }
 
 # ------------------------------------------------------------------ security
