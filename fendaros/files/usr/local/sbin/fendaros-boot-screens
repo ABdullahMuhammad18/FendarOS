@@ -1,0 +1,478 @@
+#!/usr/bin/env python3
+"""FendarOS start-up and shutdown screens.
+
+    fendaros-boot-screens generate     build the boot animation (Plymouth theme)
+    fendaros-boot-screens sync         login-screen hand-off and auto-login welcome
+    fendaros-boot-screens boot-ok      FendarOS has started (run by a service):
+                                       clear the "start did not finish" mark, sync,
+                                       and rebuild the animation if its settings changed
+    fendaros-boot-screens preview STATE [--size WxH] [--reduced-motion] [--seconds N]
+                                       show a screen in a window, without restarting
+                                       (needs the plymouth-x11 package); STATE is
+                                       boot, handoff, shutdown, reboot, updates,
+                                       recovery or password
+    fendaros-boot-screens status       what is set up
+
+generate options (for tests): --out DIR  --lang LANG  --native WxH
+    --reduced-motion yes|no|auto  --firmware-logo FILE|none  --firmware-offset X,Y
+
+The PC maker's logo is read from this PC's own firmware (the ACPI BGRT table,
+the image the firmware shows while starting) and kept in the generated theme
+only: FendarOS ships no PC maker's logo. Settings: /usr/share/fendaros/boot/
+boot.conf, overridden by /etc/fendaros/boot.conf. Words: strings/<lang>.ini.
+"""
+import configparser
+import fcntl
+import glob
+import hashlib
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+SHARE = os.environ.get("FENDAROS_BOOT_SHARE", "/usr/share/fendaros/boot")
+THEME_DIR = "/usr/share/plymouth/themes/fendaros"
+STATE_DIR = os.environ.get("FENDAROS_BOOT_STATE", "/var/lib/fendaros/boot")
+SDDM_THEME = "/usr/share/sddm/themes/fendaros"
+GRUBENV = os.environ.get("FENDAROS_GRUBENV", "/boot/grub/grubenv")
+BGRT = "/sys/firmware/acpi/bgrt"
+
+# text pictures: key -> (pixel size at 1080p, weight, colour)
+TEXTS = {
+    "starting": (19, "regular", (143, 155, 173)),
+    "shutting_down": (30, "semibold", (245, 247, 251)),
+    "shutting_down_detail": (18, "regular", (143, 155, 173)),
+    "restarting": (30, "semibold", (245, 247, 251)),
+    "restarting_detail": (18, "regular", (143, 155, 173)),
+    "updating": (30, "semibold", (245, 247, 251)),
+    "updating_detail": (18, "regular", (143, 155, 173)),
+    "details_hint": (15, "regular", (101, 114, 134)),
+    "slow": (16, "regular", (143, 155, 173)),
+}
+
+
+def say(*a):
+    print("fendaros-boot-screens:", *a, file=sys.stderr)
+
+
+# ------------------------------------------------------------------ settings
+def settings():
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read([os.path.join(SHARE, "boot.conf"), "/etc/fendaros/boot.conf"])
+    return cp["boot"] if cp.has_section("boot") else {}
+
+
+def yes(value):
+    return str(value).strip().lower() in ("yes", "true", "1", "on")
+
+
+def language(wanted=None):
+    lang = wanted or settings().get("Language", "").strip()
+    if not lang:
+        try:
+            with open("/etc/default/locale") as f:
+                m = re.search(r'^\s*LANG="?([^"\s]+)', f.read(), re.M)
+                lang = m.group(1) if m else ""
+        except OSError:
+            lang = ""
+    lang = lang or os.environ.get("LANG", "en")
+    base = lang.split(".")[0]
+    for cand in (base, base.split("_")[0], "en"):
+        if os.path.exists(os.path.join(SHARE, "strings", cand + ".ini")):
+            return cand
+    return "en"
+
+
+def strings(lang):
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read([os.path.join(SHARE, "strings", "en.ini"), os.path.join(SHARE, "strings", lang + ".ini")], encoding="utf-8")
+    return dict(cp["strings"])
+
+
+def reduced_motion(value=None):
+    value = (value or settings().get("ReducedMotion", "auto")).strip().lower()
+    if value != "auto":
+        return yes(value)
+    # auto: animations turned off in Settings for any account on this PC
+    for u in pwd.getpwall():
+        if u.pw_uid < 1000 or u.pw_uid >= 60000:
+            continue
+        cfg = os.path.join(u.pw_dir, ".config", "kdeglobals")
+        try:
+            with open(cfg, encoding="utf-8", errors="replace") as f:
+                if re.search(r"^\s*AnimationDurationFactor\s*=\s*0(\.0*)?\s*$", f.read(), re.M):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def native_size():
+    """The built-in screen's size (what the firmware and Plymouth draw at)."""
+    best = None
+    for status in sorted(glob.glob("/sys/class/drm/card*-*/status")):
+        d = os.path.dirname(status)
+        try:
+            if open(status).read().strip() != "connected":
+                continue
+            first = open(os.path.join(d, "modes")).readline().strip()
+        except OSError:
+            continue
+        m = re.match(r"(\d+)x(\d+)", first)
+        if not m:
+            continue
+        size = (int(m.group(1)), int(m.group(2)))
+        if re.search(r"-(eDP|LVDS|DSI)-", d):
+            return size
+        best = best or size
+    if best:
+        return best
+    try:
+        w, h = open("/sys/class/graphics/fb0/virtual_size").read().strip().split(",")
+        return int(w), int(h)
+    except (OSError, ValueError):
+        return 1920, 1080
+
+
+def firmware_logo():
+    """(BMP path, x, y) of the firmware's own start-up logo, or None."""
+    try:
+        if int(open(os.path.join(BGRT, "type")).read().strip() or 1) != 0:
+            return None
+        x = int(open(os.path.join(BGRT, "xoffset")).read())
+        y = int(open(os.path.join(BGRT, "yoffset")).read())
+        img = os.path.join(BGRT, "image")
+        if os.path.getsize(img) < 64:
+            return None
+        return img, x, y
+    except (OSError, ValueError):
+        return None
+
+
+def scale_for(w, h):
+    """Size of the words on a w x h screen (1 at 1080p); same rule as theme.script."""
+    u = min(min(w, h) / 1080, w / 700)
+    return min(max(u, 0.62), 2.6)
+
+
+# ------------------------------------------------------------------ drawing text
+def _qt():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    try:
+        from PyQt6 import QtCore, QtGui
+    except ImportError:
+        from PySide6 import QtCore, QtGui
+    if QtGui.QGuiApplication.instance() is None:
+        _qt.app = QtGui.QGuiApplication(["fendaros-boot-screens"])
+    return QtCore, QtGui
+
+
+def draw_text(text, px, weight, rgb, path):
+    QtCore, QtGui = _qt()
+    f = QtGui.QFont("Inter")
+    f.setPixelSize(max(8, int(round(px))))
+    f.setWeight(QtGui.QFont.Weight.DemiBold if weight == "semibold" else QtGui.QFont.Weight.Normal)
+    f.setHintingPreference(QtGui.QFont.HintingPreference.PreferNoHinting)
+    fm = QtGui.QFontMetrics(f)
+    w = max(1, fm.horizontalAdvance(text) + 6)
+    h = max(1, fm.height() + 2)
+    img = QtGui.QImage(w, h, QtGui.QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(QtCore.Qt.GlobalColor.transparent)
+    p = QtGui.QPainter(img)
+    p.setRenderHint(QtGui.QPainter.RenderHint.TextAntialiasing, True)
+    p.setFont(f)
+    p.setPen(QtGui.QColor(*rgb))
+    p.drawText(QtCore.QRect(0, 0, w, h), int(QtCore.Qt.AlignmentFlag.AlignCenter.value), text)
+    p.end()
+    if not img.save(path, "PNG"):
+        raise OSError(f"could not write {path}")
+
+
+def to_png(src, dst):
+    QtCore, QtGui = _qt()
+    img = QtGui.QImage(src)
+    if img.isNull():
+        return None
+    img.save(dst, "PNG")
+    return img.width(), img.height()
+
+
+# ------------------------------------------------------------------ generate
+def generate(out=THEME_DIR, lang=None, native=None, motion=None, logo="auto", offset=None, name="fendaros"):
+    conf = settings()
+    lang = language(lang)
+    words = strings(lang)
+    nw, nh = native or native_size()
+    text_scale = scale_for(nw, nh)
+    still = reduced_motion(motion)
+    show_messages = yes(conf.get("Messages", "yes"))
+
+    tmp = tempfile.mkdtemp(prefix=".fendaros-theme-", dir=os.path.dirname(out.rstrip("/")) or ".")
+    try:
+        for f in glob.glob(os.path.join(SHARE, "images", "*.png")):
+            shutil.copy(f, tmp)
+        for key, (px, weight, rgb) in TEXTS.items():
+            draw_text(words.get(key, key), px * text_scale, weight, rgb, os.path.join(tmp, f"text-{key}.png"))
+
+        fw = None
+        if logo not in ("none", "", None) and yes(conf.get("FirmwareLogo", "yes")):
+            if logo == "auto":
+                found = firmware_logo()
+                if found:
+                    fw = (found[0], found[1], found[2])
+            else:
+                x, y = offset if offset else (-1, -1)
+                fw = (logo, x, y)
+        fw_size = to_png(fw[0], os.path.join(tmp, "firmware-logo.png")) if fw else None
+        if fw and not fw_size:
+            say("the firmware logo could not be read; starting without it")
+            fw = None
+
+        header = [
+            "// Generated by fendaros-boot-screens; edit /usr/share/fendaros/boot/theme.script instead.",
+            f"// language {lang}, screen {nw}x{nh}",
+            f"text_scale = {text_scale:.4f};",
+            f"reduced_motion = {1 if still else 0};",
+            f"show_messages = {1 if show_messages else 0};",
+            f"firmware_logo = {1 if fw else 0};",
+            f"fw_x = {fw[1] if fw else -1};",
+            f"fw_y = {fw[2] if fw else -1};",
+            f"fw_native_w = {nw};",
+            f"fw_native_h = {nh};",
+            "",
+        ]
+        with open(os.path.join(SHARE, "theme.script"), encoding="utf-8") as f:
+            body = f.read()
+        with open(os.path.join(tmp, f"{name}.script"), "w", encoding="utf-8") as f:
+            f.write("\n".join(header) + body)
+        with open(os.path.join(tmp, f"{name}.plymouth"), "w") as f:
+            f.write(f"[Plymouth Theme]\nName=FendarOS\nDescription=FendarOS start-up and shutdown screens\n"
+                    f"ModuleName=script\n\n[script]\nImageDir=/usr/share/plymouth/themes/{name}\n"
+                    f"ScriptFile=/usr/share/plymouth/themes/{name}/{name}.script\n")
+        with open(os.path.join(tmp, "README"), "w") as f:
+            f.write("Made by fendaros-boot-screens from /usr/share/fendaros/boot (do not edit here).\n"
+                    "firmware-logo.png, if present, is this PC's own start-up logo, read from its\n"
+                    "firmware (ACPI BGRT) on this PC. It belongs to the PC maker; FendarOS does not\n"
+                    "ship or change it, and shows it only before FendarOS's own screen.\n")
+        os.chmod(tmp, 0o755)
+        for f in os.listdir(tmp):
+            os.chmod(os.path.join(tmp, f), 0o644)
+        old = out.rstrip("/") + ".old"
+        shutil.rmtree(old, ignore_errors=True)
+        if os.path.exists(out):
+            os.rename(out, old)
+        os.rename(tmp, out)
+        shutil.rmtree(old, ignore_errors=True)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    info = {"lang": lang, "screen": [nw, nh], "reduced_motion": still, "firmware_logo": bool(fw),
+            "messages": show_messages, "inputs": fingerprint(lang, (nw, nh), still, fw, show_messages)}
+    if out == THEME_DIR:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        with open(os.path.join(STATE_DIR, "generated.json"), "w") as f:
+            json.dump(info, f)
+    return info
+
+
+def fingerprint(lang, size, still, fw, show_messages):
+    h = hashlib.sha256()
+    h.update(json.dumps([lang, list(size), still, show_messages]).encode())
+    for f in sorted(glob.glob(os.path.join(SHARE, "*.script")) + glob.glob(os.path.join(SHARE, "images", "*")) +
+                    glob.glob(os.path.join(SHARE, "strings", lang + ".ini")) + [os.path.join(SHARE, "strings", "en.ini")]):
+        with open(f, "rb") as fh:
+            h.update(fh.read())
+    if fw:
+        with open(fw[0], "rb") as fh:
+            h.update(fh.read())
+        h.update(f"{fw[1]},{fw[2]}".encode())
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------ sync
+def autologin_on():
+    files = ["/etc/sddm.conf"] + sorted(glob.glob("/etc/sddm.conf.d/*.conf"))
+    user = ""
+    for path in files:
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            cp.read(path)
+        except configparser.Error:
+            continue
+        if cp.has_option("Autologin", "User"):
+            user = cp.get("Autologin", "User").strip()
+    return bool(user)
+
+
+def sync():
+    """The login screen's fade-in from the boot screen, and the welcome picture
+    shown instead of the login screen when an account signs in automatically."""
+    words = strings(language())
+    still = reduced_motion()
+    nw, nh = native_size()
+    text_scale = scale_for(nw, nh)
+    os.makedirs(STATE_DIR, exist_ok=True)
+    if os.path.isdir(SDDM_THEME):
+        with open(os.path.join(SDDM_THEME, "theme.conf.user"), "w") as f:
+            f.write("# Written by fendaros-boot-screens sync\n[General]\nhandoff=true\n"
+                    f"reducedMotion={'true' if still else 'false'}\n")
+    welcome = os.path.join(STATE_DIR, "welcome.png")
+    marker = os.path.join(STATE_DIR, "reduced-motion.png")
+    if autologin_on():
+        draw_text(words.get("welcome", "Welcome to FendarOS"), 30 * text_scale, "semibold", (245, 247, 251), welcome)
+    elif os.path.exists(welcome):
+        os.remove(welcome)
+    if still:
+        shutil.copy(os.path.join(SHARE, "images", "bullet.png"), marker)
+    elif os.path.exists(marker):
+        os.remove(marker)
+
+
+# ------------------------------------------------------------------ boot-ok
+def boot_ok():
+    # the start finished: no boot menu next time (see /etc/grub.d/05_fendaros_recovery)
+    if os.path.exists(GRUBENV) and shutil.which("grub-editenv"):
+        try:
+            if "fendaros_boot=" in subprocess.run(["grub-editenv", GRUBENV, "list"], capture_output=True,
+                                                   text=True, timeout=10).stdout:
+                subprocess.run(["grub-editenv", GRUBENV, "unset", "fendaros_boot"], timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        sync()
+    except Exception as e:      # the login screen's extras must never stop anything
+        say("sync:", e)
+    # rebuild the boot animation when its settings changed (language, motion,
+    # screen, firmware logo), unless apt is busy (then next time)
+    try:
+        with open(os.path.join(STATE_DIR, "generated.json")) as f:
+            old = json.load(f).get("inputs")
+    except (OSError, ValueError):
+        old = None
+    lang = language()
+    found = firmware_logo() if yes(settings().get("FirmwareLogo", "yes")) else None
+    now = fingerprint(lang, native_size(), reduced_motion(), found, yes(settings().get("Messages", "yes")))
+    if old == now or not os.path.isdir(THEME_DIR):
+        return
+    try:
+        lock = open("/var/lib/dpkg/lock-frontend", "w")
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    try:
+        os.nice(19)
+        generate()
+        if shutil.which("update-initramfs") and glob.glob("/boot/vmlinuz-*"):
+            subprocess.run(["ionice", "-c3", "update-initramfs", "-u"], timeout=900)
+        with open("/var/lib/fendaros/plymouth.sha256", "w") as f:
+            f.write(theme_sum() + "\n")
+    finally:
+        lock.close()
+
+
+def theme_sum():
+    h = hashlib.sha256()
+    for f in sorted(glob.glob(os.path.join(THEME_DIR, "*"))):
+        with open(f, "rb") as fh:
+            h.update(hashlib.sha256(fh.read()).hexdigest().encode() + b"  " + f.encode() + b"\n")
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------ preview
+def preview(state, size=None, still=False, seconds=8.0):
+    if os.geteuid() != 0:
+        sys.exit("Run as root: sudo fendaros-boot-screens preview " + state)
+    if not glob.glob("/usr/lib/*/plymouth/renderers/x11.so") and not glob.glob("/usr/lib/plymouth/renderers/x11.so"):
+        sys.exit("Needs the plymouth-x11 package: sudo apt install plymouth-x11")
+    if not os.environ.get("DISPLAY"):
+        sys.exit("Needs a desktop session (DISPLAY is not set)")
+    modes = {"boot": "boot", "handoff": "boot", "recovery": "boot", "password": "boot",
+             "shutdown": "shutdown", "reboot": "reboot", "updates": "updates"}
+    if state not in modes:
+        sys.exit("STATE is one of: " + ", ".join(modes))
+    name = "fendaros-preview"
+    out = f"/usr/share/plymouth/themes/{name}"
+    logo = "none"
+    offset = None
+    if state == "handoff":
+        found = firmware_logo()
+        if not found:
+            sys.exit("This PC's firmware has no start-up logo to show")
+        logo, offset = found[0], (found[1], found[2])
+    generate(out=out, motion="yes" if still else "no", logo=logo, offset=offset, name=name,
+             native=size or native_size())
+    cmdline = f"quiet splash plymouth.splash={name} plymouth.ignore-udev plymouth.ignore-serial-consoles"
+    try:
+        d = subprocess.Popen(["plymouthd", "--no-daemon", f"--mode={modes[state]}", f"--kernel-command-line={cmdline}",
+                              f"--tty={os.ttyname(0) if os.isatty(0) else '/dev/tty'}"])
+        time.sleep(1.2)
+        subprocess.run(["plymouth", "show-splash"])
+        if state == "recovery":
+            time.sleep(1.5)
+            subprocess.run(["plymouth", "display-message", "--text=Checking the file system on /dev/nvme0n1p2"])
+        if state == "password":
+            subprocess.Popen(["plymouth", "ask-for-password", "--prompt=Please unlock disk nvme0n1p3_crypt"],
+                             stdout=subprocess.DEVNULL)
+        time.sleep(seconds)
+        subprocess.run(["plymouth", "quit"])
+        d.wait(10)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+# ------------------------------------------------------------------ main
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd, rest = argv[1], argv[2:]
+
+    def opt(name, default=None):
+        if name in rest:
+            i = rest.index(name)
+            return rest[i + 1] if i + 1 < len(rest) else default
+        return default
+
+    def size(v):
+        return tuple(int(x) for x in v.lower().split("x")) if v else None
+
+    if cmd == "generate":
+        off = opt("--firmware-offset")
+        info = generate(out=opt("--out", THEME_DIR), lang=opt("--lang"), native=size(opt("--native")),
+                        motion=opt("--reduced-motion"), logo=opt("--firmware-logo", "auto"),
+                        offset=tuple(int(x) for x in off.split(",")) if off else None,
+                        name=opt("--name", "fendaros"))
+        print(json.dumps({k: v for k, v in info.items() if k != "inputs"}))
+        return 0
+    if cmd == "sync":
+        sync()
+        return 0
+    if cmd == "boot-ok":
+        boot_ok()
+        return 0
+    if cmd == "preview":
+        if not rest:
+            sys.exit("Which screen? boot, handoff, shutdown, reboot, updates, recovery or password")
+        preview(rest[0], size(opt("--size")), "--reduced-motion" in rest, float(opt("--seconds", "8")))
+        return 0
+    if cmd == "status":
+        try:
+            with open(os.path.join(STATE_DIR, "generated.json")) as f:
+                info = json.load(f)
+            info.pop("inputs", None)
+        except (OSError, ValueError):
+            info = {"generated": False}
+        info["firmware_logo_available"] = bool(firmware_logo())
+        info["autologin"] = autologin_on()
+        print(json.dumps(info, indent=2))
+        return 0
+    sys.exit(f"unknown command {cmd} (see --help)")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

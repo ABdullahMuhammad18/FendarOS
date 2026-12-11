@@ -21,6 +21,18 @@ echo "alex ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/preview
 # Sam has picked a profile picture (as Settings > Users would store it).
 install -D -m 644 /usr/share/plasma/avatars/fendaros-sunrise.png /var/lib/AccountsService/icons/sam
 
+# The start-up and shutdown screens with Debian's own Plymouth, at six screen
+# shapes (pictures boot-*, shutdown*, restart, updates, recovery, password,
+# still-*; logs packed in boot-screens-logs.tar.gz).
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends plymouth-x11 plymouth-label >/dev/null 2>&1 || true
+bash "$HERE/plymouth-preview.sh" "$OUT/boot-screens" > "$OUT/boot-screens.txt" 2>&1 || echo "FAIL: start-up and shutdown screens" >> "$OUT/boot-screens.txt"
+cat "$OUT/boot-screens.txt"
+if [[ -d "$OUT/boot-screens" ]]; then
+    tar czf "$OUT/boot-screens-logs.tar.gz" -C "$OUT/boot-screens" --wildcards '*.log' 2>/dev/null || true
+    cp "$OUT"/boot-screens/*.png "$OUT/" 2>/dev/null || true
+    rm -rf "$OUT/boot-screens"
+fi
+
 Xvfb :99 -screen 0 1920x1080x24 +extension GLX +render -noreset > "$OUT/xvfb.log" 2>&1 &
 sleep 3
 runuser -u alex -- env -i HOME=/home/alex USER=alex LOGNAME=alex SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/bin \

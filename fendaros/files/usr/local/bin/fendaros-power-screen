@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""FendarOS sign-out, shutdown and restart screen (inside the desktop session).
+
+Shown by fendaros-session-watch the moment Plasma is asked to sign out, shut
+down or restart (org.kde.Shutdown). It covers the screen so nothing else can be
+clicked while apps close, and follows Plasma's progress:
+  - logoutCancelled (an app said no, or you cancelled): the screen goes away
+  - logoutComplete: it stays until the session ends (then Plymouth's screen)
+  - a window opens meanwhile (the KWin script fendarospowerscreen reports it,
+    usually an app asking to save its work): "<App> is keeping FendarOS from
+    shutting down", with "Go back to <App>" and "Force shutdown"
+  - nothing happens for 25 seconds: "This is taking longer than usual", with
+    "Keep waiting" and "Force shutdown"
+Force asks systemd/logind directly (open apps lose unsaved changes, which the
+screen says first). It never does that by itself.
+
+    fendaros-power-screen --state signing_out|shutting_down|restarting
+    fendaros-power-screen --preview [--state STATE] [--app NAME]
+        look at every state without signing out (keys 1-6 or arrows; Q closes)
+
+Tests: FENDAROS_POWER_DRY_RUN=1 (print the force command instead of running
+it), FENDAROS_POWER_TIMEOUT=SECONDS, FENDAROS_REDUCED_MOTION=1.
+"""
+import configparser
+import glob
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+
+SHARE = os.environ.get("FENDAROS_BOOT_SHARE", "/usr/share/fendaros/boot")
+QML = os.path.join(SHARE, "qml", "PowerScreen.qml")
+SERVICE = "org.fendaros.PowerScreen"
+STATES = ["signing_out", "shutting_down", "restarting", "blocked", "slow", "compact"]
+ACTION = {"signing_out": "sign_out", "shutting_down": "shutdown", "restarting": "restart"}
+
+
+def words():
+    lang = (os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "en").split(".")[0]
+    files = [os.path.join(SHARE, "strings", "en.ini")]
+    for cand in (lang.split("_")[0], lang):
+        p = os.path.join(SHARE, "strings", cand + ".ini")
+        if cand != "en" and os.path.exists(p):
+            files.append(p)
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read(files, encoding="utf-8")
+    return dict(cp["strings"])
+
+
+def reduced_motion():
+    if os.environ.get("FENDAROS_REDUCED_MOTION") == "1":
+        return True
+    cfg = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "kdeglobals")
+    try:
+        with open(cfg, encoding="utf-8", errors="replace") as f:
+            return bool(re.search(r"^\s*AnimationDurationFactor\s*=\s*0(\.0*)?\s*$", f.read(), re.M))
+    except OSError:
+        return False
+
+
+def app_name(resource_class, caption):
+    """The name people know an app by, from its .desktop file."""
+    rc = (resource_class or "").strip()
+    if rc:
+        dirs = [os.path.expanduser("~/.local/share/applications"), "/usr/local/share/applications",
+                "/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
+                os.path.expanduser("~/.local/share/flatpak/exports/share/applications")]
+        for d in dirs:
+            for path in glob.glob(os.path.join(d, "*.desktop")):
+                base = os.path.basename(path)[:-8]
+                try:
+                    with open(path, encoding="utf-8", errors="replace") as f:
+                        text = f.read()
+                except OSError:
+                    continue
+                wm = re.search(r"^StartupWMClass\s*=\s*(.+)$", text, re.M)
+                if base.lower() == rc.lower() or (wm and wm.group(1).strip().lower() == rc.lower()):
+                    name = re.search(r"^Name\s*=\s*(.+)$", text, re.M)
+                    if name:
+                        return name.group(1).strip()
+    if caption and len(caption) < 60:
+        return re.split(r"\s+[—–-]\s+", caption)[-1].strip() or caption
+    return rc
+
+
+def main(argv):
+    preview = "--preview" in argv
+
+    def opt(name, default=None):
+        return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else default
+
+    start = opt("--state", "shutting_down")
+    if start not in STATES:
+        sys.exit("--state is one of: " + ", ".join(STATES))
+
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+    from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot, pyqtClassInfo
+    from PyQt6.QtDBus import QDBusAbstractAdaptor, QDBusConnection
+    from PyQt6.QtGui import QGuiApplication
+    from PyQt6.QtQml import QQmlApplicationEngine
+
+    w = words()
+
+    class Backend(QObject):
+        changed = pyqtSignal()
+
+        def __init__(self, action_state):
+            super().__init__()
+            self.action = action_state if action_state in ACTION else "shutting_down"
+            self._state = action_state
+            self._app = opt("--app", "") or w.get("an_app", "An app")
+            self._full = action_state != "compact"
+            self.done = False
+            self.timeout = QTimer(self)
+            self.timeout.setSingleShot(True)
+            self.timeout.setInterval(int(float(os.environ.get("FENDAROS_POWER_TIMEOUT", "25")) * 1000))
+            self.timeout.timeout.connect(self._slow)
+            if not preview and action_state in ACTION:
+                self.timeout.start()
+
+        # ---- what QML shows
+        @pyqtProperty(str, notify=changed)
+        def state(self):
+            return self._state
+
+        @pyqtProperty(bool, notify=changed)
+        def full(self):
+            return self._state != "compact"
+
+        @pyqtProperty(bool, notify=changed)
+        def compact(self):
+            return self._state == "compact"
+
+        @pyqtProperty(bool, constant=True)
+        def preview(self):
+            return preview
+
+        @pyqtProperty(bool, constant=True)
+        def still(self):
+            return reduced_motion()
+
+        def _fmt(self, key):
+            return w.get(key, key).replace("{app}", self._app)
+
+        @pyqtProperty(str, notify=changed)
+        def title(self):
+            if self._state == "blocked" or self._state == "compact":
+                return self._fmt({"signing_out": "blocked_sign_out", "restarting": "blocked_restart"}.get(self.action, "blocked_shutdown"))
+            if self._state == "slow":
+                return self._fmt("slow")
+            return self._fmt(self.action)
+
+        @pyqtProperty(str, notify=changed)
+        def detail(self):
+            if self._state == "blocked":
+                return self._fmt("blocked_detail")
+            if self._state == "slow":
+                return self._fmt("slow_detail")
+            return self._fmt(self.action + "_detail")
+
+        @pyqtProperty(str, notify=changed)
+        def backText(self):
+            return self._fmt("show_app") if self._state in ("blocked", "compact") else self._fmt("keep_waiting")
+
+        @pyqtProperty(str, notify=changed)
+        def forceText(self):
+            return self._fmt("force_" + ACTION[self.action])
+
+        @pyqtProperty(str, notify=changed)
+        def waitingText(self):
+            return self._fmt("waiting_for")
+
+        # ---- what happens
+        def set_state(self, s):
+            self._state = s
+            self.changed.emit()
+
+        def _slow(self):
+            if self._state in ACTION:
+                self.set_state("slow")
+
+        def window_appeared(self, resource_class, caption):
+            if self.done or (self._state not in ACTION and self._state != "slow"):
+                return
+            name = app_name(resource_class, caption)
+            if name:
+                self._app = name
+            self.timeout.stop()
+            self.set_state("blocked")
+
+        @pyqtSlot()
+        def back(self):
+            """Blocked: step aside to the app. Slow: keep waiting."""
+            if self._state == "blocked":
+                self.set_state("compact")
+            elif self._state == "slow":
+                self.set_state(self.action)
+                if not preview:
+                    self.timeout.start()
+
+        @pyqtSlot()
+        def force(self):
+            kind = ACTION[self.action]
+            if kind == "shutdown":
+                cmd = ["systemctl", "poweroff"]
+            elif kind == "restart":
+                cmd = ["systemctl", "reboot"]
+            else:
+                sid = os.environ.get("XDG_SESSION_ID")
+                cmd = ["loginctl", "terminate-session", sid] if sid else ["loginctl", "terminate-user", str(os.getuid())]
+            if preview or os.environ.get("FENDAROS_POWER_DRY_RUN") == "1":
+                print("would run:", " ".join(cmd), flush=True)
+                if os.environ.get("FENDAROS_POWER_DRY_RUN") == "1":
+                    with open("/tmp/fendaros-power-screen-dry-run.log", "a") as f:
+                        f.write(" ".join(cmd) + "\n")
+                app.exit(0)
+                return
+            self.done = True
+            self.set_state(self.action)
+            subprocess.Popen(cmd, start_new_session=True)
+
+        @pyqtSlot(int)
+        def previewState(self, i):
+            if preview:
+                self.set_state(STATES[i % len(STATES)])
+
+        @pyqtSlot()
+        def quitPreview(self):
+            if preview:
+                app.exit(0)
+
+        # ---- Plasma's answers (org.kde.Shutdown signals)
+        @pyqtSlot()
+        def logoutCancelled(self):
+            app.exit(0)
+
+        @pyqtSlot()
+        def logoutComplete(self):
+            # apps are closed; the session ends in a moment (then Plymouth takes over)
+            self.done = True
+            self.timeout.stop()
+            self.set_state(self.action)
+
+    @pyqtClassInfo("D-Bus Interface", SERVICE)
+    class Adaptor(QDBusAbstractAdaptor):
+        def __init__(self, parent):
+            super().__init__(parent)
+
+        @pyqtSlot(str, str)
+        def WindowAppeared(self, resource_class, caption):
+            self.parent().window_appeared(resource_class, caption)
+
+        @pyqtSlot(result=str)
+        def State(self):
+            """What the screen shows: the state and the app it is about."""
+            return f"{self.parent()._state} {self.parent()._app}"
+
+    app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("fendaros-power-screen")
+    app.setDesktopFileName("fendaros-power-screen")
+    app.setQuitOnLastWindowClosed(False)
+    backend = Backend(start)
+
+    if not preview:
+        bus = QDBusConnection.sessionBus()
+        if not bus.registerService(SERVICE):
+            return 0        # already showing
+        Adaptor(backend)
+        bus.registerObject("/org/fendaros/PowerScreen", backend)
+        for name in ("logoutCancelled", "logoutComplete"):
+            bus.connect("", "/Shutdown", "org.kde.Shutdown", name, getattr(backend, name))
+    # quit at once when the session ends (systemd sends SIGTERM). exit(), not
+    # quit(): quit() asks the windows first, and this one refuses Alt+F4. Python only
+    # sees signals while its own code runs, so wake it up now and then
+    signal.signal(signal.SIGTERM, lambda *_: app.exit(0))
+    signal.signal(signal.SIGINT, lambda *_: app.exit(0))
+    wake = QTimer()
+    wake.timeout.connect(lambda: None)
+    wake.start(250)
+
+    engine = QQmlApplicationEngine()
+    engine.setInitialProperties({"backend": backend})
+    engine.load(QUrl.fromLocalFile(QML))
+    if not engine.rootObjects():
+        return 1
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

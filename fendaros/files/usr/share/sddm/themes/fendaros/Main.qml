@@ -392,4 +392,35 @@ Item {
         interval: 3000
         onTriggered: root.notificationMessage = ""
     }
+
+    // Starts as the FendarOS start-up screen (same picture, same places as
+    // Plymouth's last frame), then fades into the login screen: no jump, no
+    // flash. Set up by "fendaros-boot-screens sync" (theme.conf.user).
+    Loader {
+        id: handoff
+        anchors.fill: parent
+        z: 1000
+        active: String(config.handoff) === "true"
+        source: "file:///usr/share/fendaros/boot/qml/BootColumn.qml"
+        readonly property bool still: String(config.reducedMotion) === "true"
+        onLoaded: {
+            item.kind = "boot";
+            item.textImage = "file:///usr/share/plymouth/themes/fendaros/text-starting.png";
+            item.still = still;
+        }
+        NumberAnimation {
+            id: handoffFade
+            target: handoff.item
+            property: "opacity"
+            to: 0
+            duration: 450
+            easing.type: Easing.OutCubic
+            onFinished: handoff.active = false
+        }
+        Timer {
+            interval: 250
+            running: handoff.status === Loader.Ready
+            onTriggered: handoff.still ? (handoff.active = false) : handoffFade.start()
+        }
+    }
 }

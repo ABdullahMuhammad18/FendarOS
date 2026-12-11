@@ -22,6 +22,8 @@ fendarososdEnabled=true
 kzonesEnabled=true
 # Screen Time: which app is in front (counted on this PC only)
 fendarosscreentimeEnabled=true
+# Sign-out, shutdown and restart screen: kept on top; told when an app needs you
+fendarospowerscreenEnabled=true
 
 [Effect-blur]
 BlurStrength=12

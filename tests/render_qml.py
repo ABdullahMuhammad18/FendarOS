@@ -2,6 +2,7 @@
 """Render a QML file offscreen and save a screenshot; fail on any QML warning.
 
 Usage: render_qml.py FILE.qml OUT.png WIDTH HEIGHT [prop=value ...] [--wait MS] [--import DIR]
+       [--allow TEXT]   (a warning containing TEXT is expected, e.g. an optional picture)
 Needs PySide6 (pip install PySide6).
 """
 import os
@@ -15,9 +16,13 @@ from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtQuick import QQuickView  # noqa: E402
 
 problems = []
+allowed = []
 
 
 def handler(mode, ctx, msg):
+    if any(a in msg for a in allowed):
+        print(f"[qt, expected] {msg}", file=sys.stderr)
+        return
     # Only problems in the QML itself count (they always name the file);
     # platform chatter from the headless test machine does not.
     if mode in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg) and (
@@ -30,6 +35,10 @@ def main():
     args = sys.argv[1:]
     wait = 1500
     imports = []
+    while "--allow" in args:
+        i = args.index("--allow")
+        allowed.append(args[i + 1])
+        del args[i:i + 2]
     while "--import" in args:
         i = args.index("--import")
         imports.append(args[i + 1])

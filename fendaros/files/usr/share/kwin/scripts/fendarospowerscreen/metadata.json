@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "FendarOS" }],
+        "Description": "Keeps the FendarOS sign-out, shutdown and restart screen on top, and tells it when an app opens a window meanwhile",
+        "EnabledByDefault": true,
+        "Id": "fendarospowerscreen",
+        "License": "GPL-3.0-or-later",
+        "Name": "FendarOS power screen"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

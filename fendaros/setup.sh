@@ -319,8 +319,33 @@ apply_default_colors() {
 }
 
 setup_boot() {
-    step "Setting up the boot animation and boot menu"
-    plymouth-set-default-theme fendaros
+    step "Setting up the start-up and shutdown screens and the boot menu"
+    # Draw the start-up and shutdown screens for this PC (its screen size and
+    # language, and its firmware's own start-up logo). An image build must not
+    # pick up the build machine's logo: there, none (the installed PC adds its
+    # own at its first start, see fendaros-boot-ok.service).
+    local logo=auto
+    [[ $CHROOT -eq 1 ]] && logo=none
+    if ! /usr/local/sbin/fendaros-boot-screens generate --firmware-logo "$logo" >/dev/null; then
+        warn "The start-up screen could not be drawn; keeping the previous one."
+    fi
+    if [[ -f /usr/share/plymouth/themes/fendaros/fendaros.plymouth ]]; then
+        plymouth-set-default-theme fendaros
+    fi
+    # Show it at once (straight after the firmware's logo), and wait up to 8 s
+    # for the graphics driver.
+    local conf=/etc/plymouth/plymouthd.conf kv
+    mkdir -p /etc/plymouth
+    [[ -f $conf ]] || printf '[Daemon]\nTheme=fendaros\n' > "$conf"
+    grep -q '^\[Daemon\]' "$conf" || printf '[Daemon]\n' >> "$conf"
+    for kv in ShowDelay=0 DeviceTimeout=8; do
+        if grep -q "^${kv%%=*}=" "$conf"; then sed -i "s/^${kv%%=*}=.*/$kv/" "$conf"; else sed -i "/^\[Daemon\]/a $kv" "$conf"; fi
+    done
+    # boot-ok: no boot menu next time, screen settings; sync: auto-login welcome
+    [[ $CHROOT -eq 1 ]] || systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable fendaros-boot-ok.service fendaros-boot-screens.path >/dev/null 2>&1 || true
+    /usr/local/sbin/fendaros-boot-screens sync || warn "The login screen hand-off could not be set up."
+    chmod 0755 /etc/grub.d/05_fendaros_recovery /etc/initramfs-tools/hooks/fendaros-fonts 2>/dev/null || true
     # GRUB reads its theme before the root filesystem is mounted, so it lives in /boot.
     mkdir -p /boot/grub/themes
     rm -rf /boot/grub/themes/fendaros
@@ -337,7 +362,7 @@ setup_boot() {
     mkdir -p /var/lib/fendaros && echo "$sum" > /var/lib/fendaros/plymouth.sha256
     # The installed system's GRUB menu is written by the installer (ISO) or here.
     if [[ $CHROOT -eq 0 ]] && command -v update-grub >/dev/null && [[ -d /boot/grub ]]; then update-grub; fi
-    ok "Boot animation: FendarOS"
+    ok "Start-up and shutdown screens: FendarOS"
 }
 
 setup_login() {
@@ -399,7 +424,7 @@ EOF
     # The signed FendarOS update source (from the fendaros package), switched on at start-up.
     systemctl enable fendaros-updates-source.service >/dev/null 2>&1 || true
     # For every account: Auto dark mode, pop-ups about updates, and birthdays.
-    systemctl --global enable fendaros-auto-theme.timer fendaros-update-notify.timer fendaros-birthday.timer >/dev/null 2>&1 || true
+    systemctl --global enable fendaros-auto-theme.timer fendaros-update-notify.timer fendaros-birthday.timer fendaros-session-watch.service >/dev/null 2>&1 || true
     # Kernel and network hardening (files/etc/sysctl.d/90-fendaros.conf).
     if [[ $CHROOT -eq 0 ]]; then sysctl --system >/dev/null 2>&1 || true; fi
     ok "Firewall on, AppArmor on, kernel hardening, automatic security updates"
@@ -612,7 +637,7 @@ tell_users() {
     local u
     for u in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $2}'); do
         systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
-        systemctl --user -M "$u@" start fendaros-auto-theme.timer fendaros-update-notify.timer fendaros-birthday.timer >/dev/null 2>&1 || true
+        systemctl --user -M "$u@" start fendaros-auto-theme.timer fendaros-update-notify.timer fendaros-birthday.timer fendaros-session-watch.service >/dev/null 2>&1 || true
         systemctl --user -M "$u@" start --no-block fendaros-update-notify.service >/dev/null 2>&1 || true
     done
 }

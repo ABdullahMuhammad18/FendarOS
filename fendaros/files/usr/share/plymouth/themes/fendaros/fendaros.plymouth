@@ -1,8 +1,0 @@
-[Plymouth Theme]
-Name=FendarOS
-Description=FendarOS glass boot animation
-ModuleName=script
-
-[script]
-ImageDir=/usr/share/plymouth/themes/fendaros
-ScriptFile=/usr/share/plymouth/themes/fendaros/fendaros.script

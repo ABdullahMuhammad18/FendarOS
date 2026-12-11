@@ -1,0 +1,12 @@
+[Unit]
+Description=FendarOS sign-out, shutdown and restart screen (watches for the request)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/fendaros-session-watch
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

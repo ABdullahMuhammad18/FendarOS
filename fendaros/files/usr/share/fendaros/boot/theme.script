@@ -1,0 +1,374 @@
+// FendarOS start-up and shutdown screens (Plymouth "script" plugin).
+//
+// fendaros-boot-screens puts this file after a short generated header that
+// sets: text_scale, reduced_motion, show_messages, firmware_logo, fw_x, fw_y,
+// fw_native_w, fw_native_h. Text comes as pictures (text-*.png) drawn on this
+// PC in its language; the other pictures are drawn at twice their 1080p size.
+//
+// States:
+//   firmware_handoff  the PC maker's logo from the firmware, exactly where the
+//                     firmware drew it, on black (start-up only, if present)
+//   os_starting       FendarOS mark and name, the start-up line, a thin line
+//                     that moves (never a percentage)
+//   shutting_down / restarting / updating   power symbol, title, detail, line
+//   recovery          something needs attention: system messages and
+//                     "Press Esc to see details" (Esc shows the text log)
+// Disk-encryption passwords and questions are shown on top of any state.
+
+// ------------------------------------------------------------ screen
+NAVY_R = 0.0196; NAVY_G = 0.0275; NAVY_B = 0.0431;     // #05070B
+
+sw = Window.GetWidth();
+sh = Window.GetHeight();
+sx = Window.GetX();
+sy = Window.GetY();
+cx = sw / 2;
+
+u = Math.Min(sw, sh) / 1080;               // 1 on a 1080p screen, landscape or portrait
+u = Math.Min(u, sw / 700);                  // and the words always fit across
+if (u < 0.42) u = 0.42;
+if (u > 2.6) u = 2.6;
+tu = u;                                     // text is never smaller than this
+if (tu < 0.62) tu = 0.62;
+
+fun clampi(v) {
+    if (v < 1) return 1;
+    return Math.Int(v + 0.5);
+}
+
+// a picture scaled to a height in 1080p pixels
+fun fit(file, height) {
+    local.img = Image(file);
+    local.h = height * global.u;
+    return local.img.Scale(clampi(local.img.GetWidth() * local.h / local.img.GetHeight()), clampi(local.h));
+}
+
+// a text picture (drawn at text_scale); left as it is when the scale matches
+fun words(file) {
+    local.img = Image(file);
+    local.k = global.tu / global.text_scale;
+    if (local.k > 0.985 && local.k < 1.015) return local.img;
+    return local.img.Scale(clampi(local.img.GetWidth() * local.k), clampi(local.img.GetHeight() * local.k));
+}
+
+fun put(sprite, img, top, z) {
+    sprite.SetImage(img);
+    sprite.SetPosition(Math.Int(sx + cx - img.GetWidth() / 2), Math.Int(sy + top), z);
+}
+
+// ------------------------------------------------------------ state
+mode = Plymouth.GetMode();
+state = "os_starting";
+if (mode == "shutdown") state = "shutting_down";
+if (mode == "reboot") state = "restarting";
+if (mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade") state = "updating";
+handoff = 0;
+if (state == "os_starting" && firmware_logo) {
+    state = "firmware_handoff";
+    handoff = 1;
+}
+
+// timings in frames (Plymouth draws 50 a second)
+HOLD = 30;          // firmware logo alone: 0.6 s
+FADE = 20;          // cross-fade to FendarOS: 0.4 s (FendarOS fully shown at 1 s)
+if (reduced_motion) {
+    HOLD = 40;
+    FADE = 0;
+}
+
+if (handoff) Window.SetBackgroundTopColor(0, 0, 0);
+if (handoff) Window.SetBackgroundBottomColor(0, 0, 0);
+if (!handoff) Window.SetBackgroundTopColor(NAVY_R, NAVY_G, NAVY_B);
+if (!handoff) Window.SetBackgroundBottomColor(NAVY_R, NAVY_G, NAVY_B);
+
+// ------------------------------------------------------------ firmware logo
+fw = Sprite();
+if (handoff) {
+    fw_image = Image("firmware-logo.png");
+    fw.SetImage(fw_image);
+    // where the firmware drew it, when the screen is the size the firmware used
+    fx = fw_x;
+    fy = fw_y;
+    if (fw_native_w != sw || fw_native_h != sh || fx < 0 || fy < 0 ||
+        fx + fw_image.GetWidth() > sw || fy + fw_image.GetHeight() > sh) {
+        fx = (sw - fw_image.GetWidth()) / 2;
+        fy = (sh - fw_image.GetHeight()) / 2;
+        if (fw_native_h > 0 && fw_y >= 0) fy = (fw_y + fw_image.GetHeight() / 2) / fw_native_h * sh - fw_image.GetHeight() / 2;
+    }
+    fw.SetPosition(Math.Int(sx + fx), Math.Int(sy + fy), 50);
+    fw.SetOpacity(1);
+}
+
+// ------------------------------------------------------------ glow
+glow_img = Image("glow.png");
+glow_size = Math.Max(sw, sh) * 1.1;
+glow = Sprite(glow_img.Scale(clampi(glow_size), clampi(glow_size)));
+glow.SetPosition(Math.Int(sx + cx - glow_size / 2), Math.Int(sy + sh * 0.47 - glow_size / 2), -10);
+glow.SetOpacity(0);
+
+// ------------------------------------------------------------ the column
+LINE_W = 240;       // 1080p pixels
+LINE_H = 3;
+items = 0;          // pictures in the column, top to bottom
+fun add(img, gap_before) {
+    global.col_img[global.items] = img;
+    global.col_gap[global.items] = gap_before * global.u;
+    global.col_sprite[global.items] = Sprite();
+    global.items++;
+}
+
+booting = (state == "os_starting" || state == "firmware_handoff");
+if (booting) {
+    add(fit("mark.png", 104), 0);
+    add(fit("wordmark.png", 38), 14);
+    if (show_messages) add(words("text-starting.png"), 16);
+}
+if (!booting) {
+    add(fit("power.png", 76), 0);
+    add(words("text-" + state + ".png"), 28);
+    add(words("text-" + state + "_detail.png"), 10);
+}
+
+// line: dim track, moving segment (or a still line when motion is reduced)
+line_w = clampi(LINE_W * u);
+line_h = clampi(LINE_H * u);
+if (line_h < 2) line_h = 2;
+track_src = Image("track.png");
+track_img = track_src.Scale(line_w, line_h);
+seg_src = Image("segment.png");
+seg_img = seg_src.Scale(clampi(line_w * 0.35), line_h);
+still_src = Image("line-still.png");
+still_img = still_src.Scale(line_w, line_h);
+
+// total height, then centre the column a little above the middle
+total = line_h + 34 * u;
+for (i = 0; i < items; i++) total += col_img[i].GetHeight() + col_gap[i];
+top = sh * 0.47 - total / 2;
+for (i = 0; i < items; i++) {
+    top += col_gap[i];
+    put(col_sprite[i], col_img[i], top, 10);
+    col_top[i] = top;
+    col_sprite[i].SetOpacity(0);
+    top += col_img[i].GetHeight();
+}
+line_top = top + 34 * u;
+line_left = sx + cx - line_w / 2;
+track = Sprite(track_img);
+track.SetPosition(Math.Int(line_left), Math.Int(sy + line_top), 10);
+track.SetOpacity(0);
+seg = Sprite(seg_img);
+seg.SetPosition(Math.Int(line_left), Math.Int(sy + line_top), 11);
+seg.SetOpacity(0);
+still = Sprite(still_img);
+still.SetPosition(Math.Int(line_left), Math.Int(sy + line_top), 11);
+still.SetOpacity(0);
+
+// FendarOS mark and name, small, at the bottom of the power screens
+brand_mark = Sprite();
+brand_name = Sprite();
+if (!booting) {
+    bm = fit("mark.png", 26);
+    bn = fit("wordmark.png", 15);
+    bw = bm.GetWidth() + 10 * u + bn.GetWidth();
+    by = sh - 64 * u - bm.GetHeight();
+    brand_mark.SetImage(bm);
+    brand_mark.SetPosition(Math.Int(sx + cx - bw / 2), Math.Int(sy + by), 10);
+    brand_name.SetImage(bn);
+    brand_name.SetPosition(Math.Int(sx + cx - bw / 2 + bm.GetWidth() + 10 * u), Math.Int(sy + by + (bm.GetHeight() - bn.GetHeight()) / 2), 10);
+}
+brand_mark.SetOpacity(0);
+brand_name.SetOpacity(0);
+
+// ------------------------------------------------------------ recovery
+// system messages (for example a disk check) and the Esc hint
+message = Sprite();
+message.SetZ(20);
+hint = Sprite();
+hint.SetZ(20);
+hint_img = words("text-details_hint.png");
+slow_img = words("text-slow.png");
+attention = 0;      // 1 once something needs attention (recovery)
+
+fun show_hint() {
+    put(global.hint, global.hint_img, global.sh - 56 * global.u - global.hint_img.GetHeight(), 20);
+    global.hint.SetOpacity(0.9);
+}
+
+// ------------------------------------------------------------ animation
+status = "normal";  // or "password" / "question" while a dialog is shown
+frame = 0;
+
+fun smooth(a) {
+    if (a <= 0) return 0;
+    if (a >= 1) return 1;
+    return a * a * (3 - 2 * a);
+}
+
+fun refresh_callback() {
+    global.frame++;
+    local.f = global.frame;
+
+    // how much FendarOS is shown (0..1) and the firmware logo fading out
+    local.show = 1;
+    if (global.handoff) {
+        if (global.FADE == 0) {
+            local.show = 0;
+            if (local.f >= global.HOLD) local.show = 1;
+        }
+        if (global.FADE > 0) local.show = smooth((local.f - global.HOLD) / global.FADE);
+        global.fw.SetOpacity(1 - local.show);
+        if (local.show > 0 && local.show < 1) {
+            Window.SetBackgroundTopColor(global.NAVY_R * local.show, global.NAVY_G * local.show, global.NAVY_B * local.show);
+            Window.SetBackgroundBottomColor(global.NAVY_R * local.show, global.NAVY_G * local.show, global.NAVY_B * local.show);
+        }
+        if (local.show >= 1 && global.state == "firmware_handoff") {
+            global.state = "os_starting";
+            Window.SetBackgroundTopColor(global.NAVY_R, global.NAVY_G, global.NAVY_B);
+            Window.SetBackgroundBottomColor(global.NAVY_R, global.NAVY_G, global.NAVY_B);
+        }
+    }
+    if (!global.handoff && !global.reduced_motion) local.show = smooth(local.f / 20);
+
+    global.glow.SetOpacity(local.show);
+    for (local.i = 0; local.i < global.items; local.i++) {
+        global.col_sprite[local.i].SetOpacity(local.show);
+    }
+    // the start-up words make room for a password prompt
+    if (global.status != "normal" && global.booting && global.show_messages)
+        global.col_sprite[global.items - 1].SetOpacity(0);
+    global.brand_mark.SetOpacity(local.show * 0.55);
+    global.brand_name.SetOpacity(local.show * 0.55);
+
+    // the thin line
+    if (global.status == "normal") {
+        global.track.SetOpacity(local.show);
+        if (global.reduced_motion) {
+            global.still.SetOpacity(local.show);
+            global.seg.SetOpacity(0);
+        } else {
+            // the segment glides across in 0.9 s, then rests 0.6 s
+            local.t = local.f / 75 - Math.Int(local.f / 75);
+            local.p = smooth(local.t / 0.62);
+            global.seg.SetX(Math.Int(global.line_left + (global.line_w - global.seg_img.GetWidth()) * local.p));
+            local.o = 0;
+            if (local.t < 0.62) local.o = Math.Sin(local.p * Math.Pi);
+            global.seg.SetOpacity(local.show * local.o);
+        }
+    } else {
+        global.track.SetOpacity(0);
+        global.seg.SetOpacity(0);
+        global.still.SetOpacity(0);
+    }
+
+    // still starting after 40 s: say so, and how to see what is happening
+    if (global.booting && !global.attention && local.f == 2000) {
+        global.attention = 1;
+        global.state = "recovery";
+        put(global.message, global.slow_img, global.line_top + 30 * global.u, 20);
+        global.message.SetOpacity(0.9);
+        show_hint();
+    }
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+// ------------------------------------------------------------ messages
+// from the system, for example "Checking the file system on /dev/nvme0n1p2"
+fun message_callback(text) {
+    if (text == "") return;
+    global.attention = 1;
+    global.state = "recovery";
+    local.img = Image.Text(text, 0.56, 0.61, 0.68, 1, "Inter 13");
+    if (local.img.GetWidth() > global.sw * 0.9) local.img = local.img.Scale(clampi(global.sw * 0.9), local.img.GetHeight());
+    put(global.message, local.img, global.line_top + 30 * global.u, 20);
+    global.message.SetOpacity(1);
+    show_hint();
+}
+Plymouth.SetMessageFunction(message_callback);
+
+// ------------------------------------------------------------ password / question
+fun dialog_setup() {
+    local.box_image = fit("entry.png", 52);
+    local.lock_image = fit("lock.png", 20);
+    global.dialog.box_w = local.box_image.GetWidth();
+    global.dialog.box_h = local.box_image.GetHeight();
+    global.dialog.x = Math.Int(sx + cx - local.box_image.GetWidth() / 2);
+    global.dialog.y = Math.Int(sy + global.line_top);
+    global.dialog.box = Sprite(local.box_image);
+    global.dialog.box.SetPosition(global.dialog.x, global.dialog.y, 30);
+    global.dialog.lock = Sprite(local.lock_image);
+    global.dialog.lock.SetPosition(Math.Int(global.dialog.x + 22 * u),
+        Math.Int(global.dialog.y + local.box_image.GetHeight() / 2 - local.lock_image.GetHeight() / 2), 31);
+    global.dialog.bullet_image = fit("bullet.png", 9);
+    global.dialog.text_left = global.dialog.x + 56 * u;
+    global.dialog.prompt = Sprite();
+    global.dialog.prompt.SetZ(31);
+    global.dialog.answer = Sprite();
+    global.dialog.answer.SetZ(32);
+    global.dialog.count = 0;
+    global.dialog.ready = 1;
+}
+
+fun dialog_show(o) {
+    global.dialog.box.SetOpacity(o);
+    global.dialog.lock.SetOpacity(o);
+    global.dialog.prompt.SetOpacity(o);
+    if (o == 0) global.dialog.answer.SetOpacity(0);
+}
+
+fun hide_bullets() {
+    for (local.i = 0; local.i < global.dialog.count; local.i++)
+        global.dialog.bullet[local.i].SetOpacity(0);
+}
+
+fun show_prompt(text) {
+    local.img = Image.Text(text, 0.86, 0.91, 0.98, 1, "Inter 13");
+    global.dialog.prompt.SetImage(local.img);
+    global.dialog.prompt.SetPosition(Math.Int(sx + cx - local.img.GetWidth() / 2),
+                                     Math.Int(global.dialog.y - local.img.GetHeight() - 12 * u), 31);
+}
+
+fun display_password_callback(prompt, bullets) {
+    global.status = "password";
+    if (!global.dialog.ready) dialog_setup();
+    show_prompt(prompt);
+    hide_bullets();
+    global.dialog.answer.SetOpacity(0);
+    local.gap = global.dialog.bullet_image.GetWidth() + 6 * u;
+    local.room = global.dialog.box_w - 84 * u;
+    local.shown = bullets;
+    if (local.shown * local.gap > local.room) local.shown = Math.Int(local.room / local.gap);
+    for (local.i = 0; local.i < local.shown; local.i++) {
+        if (local.i >= global.dialog.count) {
+            global.dialog.bullet[local.i] = Sprite(global.dialog.bullet_image);
+            global.dialog.count = local.i + 1;
+        }
+        global.dialog.bullet[local.i].SetPosition(Math.Int(global.dialog.text_left + local.i * local.gap),
+            Math.Int(global.dialog.y + global.dialog.box_h / 2 - global.dialog.bullet_image.GetHeight() / 2), 32);
+        global.dialog.bullet[local.i].SetOpacity(1);
+    }
+    dialog_show(1);
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+fun display_question_callback(prompt, entry_text) {
+    global.status = "question";
+    if (!global.dialog.ready) dialog_setup();
+    show_prompt(prompt);
+    hide_bullets();
+    local.img = Image.Text(entry_text, 1, 1, 1, 1, "Inter 13");
+    global.dialog.answer.SetImage(local.img);
+    global.dialog.answer.SetPosition(Math.Int(global.dialog.text_left),
+        Math.Int(global.dialog.y + global.dialog.box_h / 2 - local.img.GetHeight() / 2), 32);
+    dialog_show(1);
+    global.dialog.answer.SetOpacity(1);
+}
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
+
+fun display_normal_callback() {
+    global.status = "normal";
+    if (global.dialog.ready) {
+        hide_bullets();
+        dialog_show(0);
+    }
+}
+Plymouth.SetDisplayNormalFunction(display_normal_callback);

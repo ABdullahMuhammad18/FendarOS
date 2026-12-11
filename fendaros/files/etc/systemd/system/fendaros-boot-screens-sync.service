@@ -1,0 +1,6 @@
+[Unit]
+Description=FendarOS: login screen hand-off and auto-login welcome
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fendaros-boot-screens sync

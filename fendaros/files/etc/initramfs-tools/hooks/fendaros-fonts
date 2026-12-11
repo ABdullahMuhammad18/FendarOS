@@ -1,0 +1,16 @@
+#!/bin/sh
+# FendarOS: the Inter font in the start-up image, so messages and the disk
+# password prompt on the start-up screen use the same letters as FendarOS.
+PREREQ="plymouth"
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+# shellcheck source=/dev/null
+. /usr/share/initramfs-tools/hook-functions
+[ -d "${DESTDIR}/usr/share/plymouth" ] || exit 0
+for f in /usr/share/fonts/opentype/inter/Inter-Regular.otf /usr/share/fonts/opentype/inter/Inter-Medium.otf; do
+    [ -f "$f" ] && copy_file font "$f"
+done
+if [ -d "${DESTDIR}/etc/fonts" ] && command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -s -y "${DESTDIR}" >/dev/null 2>&1 || true
+fi
+exit 0

@@ -7,6 +7,7 @@ Brand: chrome blade "F" (art/mark.svg, art/logo.svg), violet light on near-black
 Needs: python3-pil, python3-numpy, librsvg2-bin (rsvg-convert), the Inter and
 Montserrat fonts, and grub-common (grub-mkfont) for the boot-menu fonts.
 Usage: python3 art/generate.py            (writes into fendaros/files/... etc.)
+       python3 art/generate.py boot       (only the start-up and shutdown screens)
 """
 import math
 import os
@@ -228,6 +229,13 @@ def wordmark(size, on_dark=True):
     return im.crop(im.getbbox())
 
 
+def wordmark_mono(size):
+    """"FendarOS" all in silver-white (start-up and shutdown screens)."""
+    f = brand_font("semibold", size)
+    lay = _text_layer("FendarOS", f, (255, 255, 255), (214, 220, 232), size * 0.01)
+    return lay.crop(lay.getbbox())
+
+
 def tagline(size, color=(189, 182, 214, 255), text="A MODERN LINUX EXPERIENCE"):
     f = brand_font("medium", size)
     lay = _text_layer(text, f, color[:3], color[:3], size * 0.42)
@@ -322,6 +330,74 @@ def grub_extras():
                             "-o", out(gdir, f"inter-{weight.lower()}-{sz}.pf2"), src], check=True, stderr=subprocess.DEVNULL)
 
 
+# ----------------------------------------------------------------- start-up and shutdown screens
+BOOT_BLUE = (105, 169, 255)    # #69a9ff
+BOOT_CYAN = (112, 228, 255)    # #70e4ff
+
+
+def boot_screens():
+    """Pieces for the start-up and shutdown screens (fendaros-boot-screens puts
+    them together with the text, drawn on the PC in its own language). Drawn at
+    twice their size on a 1080p screen, so they stay sharp on 4K panels."""
+    d = os.path.dirname(out(FILES, "usr/share/fendaros/boot/images/x"))
+    # FendarOS mark in silver, without the violet (the screens' accent is blue)
+    with open(MARK) as f:
+        svg = f.read().replace("#A38DF2", "#C6D2E6").replace("#6D3DF5", "#93AACF")
+    with tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False) as t:
+        t.write(svg)
+    svg_png(t.name, 288).save(os.path.join(d, "mark.png"))
+    os.unlink(t.name)
+    wordmark_mono(80).save(os.path.join(d, "wordmark.png"))
+    # a soft blue glow behind the middle of the screen
+    radial(640, (40, 88, 170), alpha=0.30, power=2.6).save(os.path.join(d, "glow.png"))
+    # power symbol: an open ring and a stem, in light blue with a faint halo
+    s, P = 8, 128
+    big = Image.new("RGBA", (P * s, P * s), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(big)
+    col = (139, 197, 255, 255)
+    w = 7 * s
+    dr.arc((22 * s, 26 * s, 106 * s, 110 * s), 300, 240, fill=col, width=w)
+    dr.rounded_rectangle((64 * s - w // 2, 14 * s, 64 * s + w // 2, 64 * s), w // 2, fill=col)
+    icon = big.resize((P, P), Image.LANCZOS)
+    halo = Image.new("RGBA", (P, P), (91, 170, 255, 0))
+    halo.putalpha(icon.split()[3].filter(ImageFilter.GaussianBlur(9)).point(lambda a: int(a * 0.45)))
+    halo.alpha_composite(icon)
+    halo.save(os.path.join(d, "power.png"))
+    # the thin line: a dim track, a moving blue-to-cyan segment, and a still line
+    # for when motion is reduced
+    pill(480, 6, (28, 39, 53, 255)).save(os.path.join(d, "track.png"))
+    seg = gradient_pill(168, 6, BOOT_BLUE, BOOT_CYAN)
+    a = np.array(seg.split()[3]).astype(np.float32)
+    xs = np.linspace(0, 1, 168)
+    a *= np.clip(np.minimum(xs / 0.18, (1 - xs) / 0.18), 0, 1)[None, :]
+    seg.putalpha(Image.fromarray(a.astype(np.uint8)))
+    seg.save(os.path.join(d, "segment.png"))
+    still = gradient_pill(480, 6, BOOT_BLUE, BOOT_CYAN)
+    still.putalpha(still.split()[3].point(lambda v: int(v * 0.85)))
+    still.save(os.path.join(d, "line-still.png"))
+    # password box for encrypted disks, its lock and dots
+    pill(760, 104, (11, 16, 24, 235), outline=(38, 51, 72, 255), outline_w=2, radius=26).save(os.path.join(d, "entry.png"))
+    b = Image.new("RGBA", (28, 28), (0, 0, 0, 0))
+    ImageDraw.Draw(b).ellipse((2, 2, 25, 25), fill=(219, 232, 251, 240))
+    b.save(os.path.join(d, "bullet.png"))
+    L = Image.new("RGBA", (192, 192), (0, 0, 0, 0))
+    dl = ImageDraw.Draw(L)
+    c = (139, 197, 255, 255)
+    dl.rounded_rectangle((36, 84, 156, 176), 20, fill=c)
+    dl.arc((56, 20, 136, 116), 180, 360, fill=c, width=16)
+    dl.line((56, 68, 56, 88), fill=c, width=16)
+    dl.line((135, 68, 135, 88), fill=c, width=16)
+    dl.ellipse((84, 112, 108, 136), fill=(11, 16, 24, 255))
+    L.resize((64, 64), Image.LANCZOS).save(os.path.join(d, "lock.png"))
+    # tests only: a neutral stand-in for a PC maker's firmware logo (no real brand)
+    fx = Image.new("RGB", (300, 120), (0, 0, 0))
+    df = ImageDraw.Draw(fx)
+    df.rounded_rectangle((2, 2, 297, 117), 18, outline=(255, 255, 255), width=4)
+    df.text((150, 60), "FIRMWARE LOGO", font=font("semibold", 26), fill=(255, 255, 255), anchor="mm")
+    fx.save(out(ROOT, "tests/fixtures/firmware-logo.bmp"))
+    print("start-up and shutdown pieces written")
+
+
 def main():
     # --- icons and logos
     for s in (16, 22, 24, 32, 48, 64, 128, 256, 512):
@@ -364,38 +440,8 @@ def main():
     grub.convert("RGB").save(out(FILES, "usr/share/fendaros/grub/background.png"), optimize=True)
     grub_extras()
 
-    # --- Plymouth boot animation pieces
-    ply = os.path.join(FILES, "usr/share/plymouth/themes/fendaros")
-    boot.save(out(ply, "background.png"), optimize=True)
-    svg_png(MARK, 190).save(out(ply, "logo.png"))
-    radial(560, (124, 77, 255), alpha=0.42, power=2.2).save(out(ply, "glow.png"))
-    wordmark(46).save(out(ply, "wordmark.png"))
-    pill(260, 6, (255, 255, 255, 34)).save(out(ply, "track.png"))
-    gradient_pill(260, 6, (124, 77, 255), (186, 160, 255)).save(out(ply, "progress.png"))
-    sh = np.zeros((6, 90, 4), np.uint8)
-    sh[..., :3] = (214, 200, 255)
-    xs = np.linspace(-1, 1, 90)
-    sh[..., 3] = (np.clip(1 - np.abs(xs) ** 2, 0, 1) * 255).astype(np.uint8)[None, :]
-    shine = Image.fromarray(sh, "RGBA")
-    shine.putalpha(Image.fromarray(np.minimum(np.array(shine.split()[3]), np.array(pill(90, 6, (255, 255, 255, 255)).split()[3]))))
-    shine.save(out(ply, "shine.png"))
-    label("Starting FendarOS…", 17).save(out(ply, "status-boot.png"))
-    label("Shutting down…", 17).save(out(ply, "status-shutdown.png"))
-    label("Restarting…", 17).save(out(ply, "status-reboot.png"))
-    label("Installing updates…", 17).save(out(ply, "status-updates.png"))
-    box, _ = glass_panel(380, 64, 32)
-    box.save(out(ply, "entry.png"))
-    b = Image.new("RGBA", (14, 14), (0, 0, 0, 0))
-    ImageDraw.Draw(b).ellipse((1, 1, 12, 12), fill=(236, 230, 255, 240))
-    b.save(out(ply, "bullet.png"))
-    L = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
-    d = ImageDraw.Draw(L)
-    d.rounded_rectangle((18, 42, 78, 88), 10, fill=(236, 230, 255, 240))
-    d.arc((28, 10, 68, 58), 180, 360, fill=(236, 230, 255, 240), width=8)
-    d.line((28, 34, 28, 44), fill=(236, 230, 255, 240), width=8)
-    d.line((67, 34, 67, 44), fill=(236, 230, 255, 240), width=8)
-    d.ellipse((42, 56, 54, 68), fill=(109, 61, 245, 255))
-    L.resize((32, 32), Image.LANCZOS).save(out(ply, "lock.png"))
+    # --- Start-up and shutdown screens: boot_screens() (fendaros-boot-screens
+    #     builds the Plymouth theme from them on the PC)
 
     # --- Plasma splash (after login) and global-theme previews
     lnf = os.path.join(FILES, "usr/share/plasma/look-and-feel/org.fendaros.desktop/contents")
@@ -443,4 +489,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["boot"]:     # only the start-up and shutdown screens
+        boot_screens()
+    else:
+        main()
+        boot_screens()

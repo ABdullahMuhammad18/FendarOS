@@ -1,0 +1,13 @@
+[Unit]
+Description=FendarOS has started (no boot menu next time; start-up screen settings)
+After=graphical.target display-manager.service
+ConditionPathExists=/usr/local/sbin/fendaros-boot-screens
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fendaros-boot-screens boot-ok
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=graphical.target

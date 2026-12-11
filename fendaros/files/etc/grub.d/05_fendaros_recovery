@@ -1,0 +1,23 @@
+#!/bin/sh
+# FendarOS: after a start that did not finish (power cut, crash, hang), show
+# the boot menu for 10 seconds next time, so "Advanced options" (recovery
+# mode) can be chosen. "fendaros-boot-screens boot-ok" clears the note once
+# FendarOS has started (fendaros-boot-ok.service). Normally the menu stays
+# hidden (hold Esc while the PC starts to see it).
+set -e
+# GRUB can write its note only on a plain disk: not on LVM, RAID or an
+# encrypted disk, and not on btrfs or ZFS. Elsewhere: nothing to do.
+fs="$(grub-probe --target=fs /boot/grub 2>/dev/null || true)"
+[ "$fs" = ext2 ] || exit 0
+[ -z "$(grub-probe --target=abstraction /boot/grub 2>/dev/null || true)" ] || exit 0
+cat <<'GRUB'
+# --- FendarOS: menu after a start that did not finish
+if [ "${fendaros_boot}" = "started" ]; then
+  set timeout_style=menu
+  if [ "${timeout}" = "0" ]; then set timeout=10; fi
+fi
+if [ -n "${have_grubenv}" ]; then
+  set fendaros_boot=started
+  save_env fendaros_boot
+fi
+GRUB

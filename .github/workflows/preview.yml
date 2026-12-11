@@ -65,6 +65,9 @@ jobs:
             test -L /etc/systemd/user/graphical-session.target.wants/fendaros-birthday.timer && test -f /usr/share/fendaros/birthday/Celebration.qml && test -s /usr/share/sounds/fendaros/stereo/birthday-song.oga   # birthday
             grep -q "^fendarosscreentimeEnabled=true" /etc/xdg/kwinrc && test -f /usr/share/dbus-1/services/org.fendaros.ScreenTime.service && dpkg -s python3-dbus python3-gi >/dev/null   # Screen Time
             test -x /usr/local/bin/fendaros-assistant && test -s /usr/share/fendaros/assistant/brain.conf && grep -q "^X-KDE-Shortcuts=Meta+C" /usr/share/applications/fendaros-assistant.desktop   # Assistant
+            test -x /usr/local/sbin/fendaros-boot-screens && test -s /usr/share/plymouth/themes/fendaros/text-starting.png && grep -q "^ShowDelay=0" /etc/plymouth/plymouthd.conf   # start-up and shutdown screens
+            test -L /etc/systemd/system/graphical.target.wants/fendaros-boot-ok.service && grep -q "^handoff=true" /usr/share/sddm/themes/fendaros/theme.conf.user && test -x /etc/grub.d/05_fendaros_recovery   # hand-off, menu after a failed start
+            test -L /etc/systemd/user/graphical-session.target.wants/fendaros-session-watch.service && grep -q "^fendarospowerscreenEnabled=true" /etc/xdg/kwinrc   # sign-out / shutdown / restart screen
             grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
@@ -91,6 +94,7 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
               xvfb xdotool imagemagick x11-utils dbus-x11 kwin-x11 libgl1-mesa-dri xauth pulseaudio python3-dbus python3-gi >/dev/null
             bash tests/preview.sh preview
+            if grep -h "^FAIL" preview/power-screen.txt preview/boot-screens.txt preview/autologin.txt 2>/dev/null; then echo "::error::start-up / shutdown screen checks failed"; exit 1; fi
           '
       - name: Publish (public "preview" pre-release)
         if: always()

@@ -69,10 +69,11 @@ shot 04-lock-face-unlock
 kill $p 2>/dev/null; sleep 1
 sudo rm -f /etc/fendaros/auth/face.png
 
-step "Login screen"
+step "Login screen (it fades in from the start-up screen)"
 sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/fendaros > "$OUT/login.log" 2>&1 &
 p=$!
-sleep 8
+for i in 1 2 3 4 5 6; do sleep 0.35; shot "05a-login-handoff-$i"; done
+sleep 6
 shot 05-login
 xdotool mousemove 960 540
 xdotool type --delay 60 "abc"
@@ -305,6 +306,35 @@ xdotool type --delay 40 "What is 18% of 3,450?"; xdotool key Return
 sleep 90
 shot 22c-assistant-answer
 kill $p 2>/dev/null; sleep 1
+
+step "Sign-out, shutdown and restart screen"
+SHOTS="$OUT" LOGS="$OUT" bash "$(dirname "$0")/power-screen-test.sh" > "$OUT/power-screen.txt" 2>&1
+# reduced motion: nothing moves; otherwise the line does
+for m in still moving; do
+    if [[ $m == still ]]; then export FENDAROS_REDUCED_MOTION=1; else unset FENDAROS_REDUCED_MOTION; fi
+    fendaros-power-screen --preview --state shutting_down > "$OUT/power-preview-$m.log" 2>&1 &
+    p=$!
+    sleep 3
+    import -window root "$OUT/.power-$m-a.png"; sleep 0.4; import -window root "$OUT/.power-$m-b.png"
+    kill $p 2>/dev/null; sleep 0.5
+    diff=$(compare -metric AE "$OUT/.power-$m-a.png" "$OUT/.power-$m-b.png" null: 2>&1 || true)
+    if [[ $m == still && "$diff" == 0 ]] || [[ $m == moving && "$diff" != 0 ]]; then echo "PASS: $m ($diff pixels differ)"; else echo "FAIL: $m ($diff pixels differ)"; fi >> "$OUT/power-screen.txt"
+    rm -f "$OUT/.power-$m-a.png" "$OUT/.power-$m-b.png"
+done
+unset FENDAROS_REDUCED_MOTION
+cat "$OUT/power-screen.txt"
+
+step "Auto-login: Welcome to FendarOS instead of the login screen"
+sudo sh -c 'printf "[Autologin]\nUser=alex\nSession=plasma\n" > /etc/sddm.conf.d/zz-preview-autologin.conf && fendaros-boot-screens sync'
+ls -l /var/lib/fendaros/boot/ > "$OUT/autologin.txt" 2>&1
+ksplashqml --test --window org.fendaros.desktop > "$OUT/ksplash.log" 2>&1 &
+p=$!
+sleep 2.5
+shot 24-autologin-welcome
+kill $p 2>/dev/null; sleep 0.5
+sudo sh -c 'rm -f /etc/sddm.conf.d/zz-preview-autologin.conf && fendaros-boot-screens sync'
+[[ -e /var/lib/fendaros/boot/welcome.png ]] && echo "FAIL: welcome picture left after auto-login was turned off" >> "$OUT/autologin.txt"
+cat "$OUT/autologin.txt"
 
 step "Shortcut configuration"
 { echo "== kglobalshortcutsrc"; cat "$HOME/.config/kglobalshortcutsrc" 2>/dev/null; } > "$OUT/shortcuts.txt"

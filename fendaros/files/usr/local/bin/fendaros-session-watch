@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Shows the FendarOS sign-out, shutdown or restart screen the moment one is
+asked for, however it was asked (Start menu, power button, logout screen,
+keyboard shortcut, KRunner): it watches the session bus for Plasma's own
+requests (org.kde.Shutdown: logout, logoutAndShutdown, logoutAndReboot) and
+starts fendaros-power-screen, once. Runs as a user service
+(fendaros-session-watch.service) for the length of the session.
+"""
+import os
+import subprocess
+import sys
+
+import dbus
+import dbus.lowlevel
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+SCREEN = os.environ.get("FENDAROS_POWER_SCREEN", "/usr/local/bin/fendaros-power-screen")
+ACTIONS = {"logout": "signing_out", "logoutAndShutdown": "shutting_down", "logoutAndReboot": "restarting"}
+RULES = ["type='method_call',interface='org.kde.Shutdown'"]
+
+
+def main():
+    DBusGMainLoop(set_as_default=True)
+    ask = dbus.SessionBus()                 # for questions ("is the screen up?")
+    watch = dbus.SessionBus(private=True)   # becomes a quiet listener
+    watch.call_blocking("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.Monitoring",
+                        "BecomeMonitor", "asu", (RULES, dbus.UInt32(0)))
+
+    def on_message(_bus, msg):
+        # A listener must never answer: every message counts as handled, or
+        # libdbus would reply "unknown method" and the bus would drop us.
+        if msg.get_type() == 1 and msg.get_interface() == "org.kde.Shutdown":   # 1: method call
+            show(ACTIONS.get(msg.get_member()), msg.get_member())
+        return dbus.lowlevel.HANDLER_RESULT_HANDLED
+
+    def show(state, member):
+        if not state:
+            return
+        try:
+            if ask.name_has_owner("org.fendaros.PowerScreen"):
+                return      # already showing: one screen, one action
+        except dbus.DBusException:
+            pass
+        print(f"{member} asked: showing {state}", flush=True)
+        try:
+            subprocess.Popen([SCREEN, "--state", state], start_new_session=True)
+        except OSError as e:
+            print(f"could not start {SCREEN}: {e}", flush=True)
+
+    watch.add_message_filter(on_message)
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

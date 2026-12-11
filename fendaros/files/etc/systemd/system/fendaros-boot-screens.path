@@ -1,0 +1,10 @@
+[Unit]
+Description=FendarOS: follow auto-login changes on the start-up screens
+
+[Path]
+PathModified=/etc/sddm.conf.d
+PathModified=/etc/sddm.conf
+Unit=fendaros-boot-screens-sync.service
+
+[Install]
+WantedBy=multi-user.target
