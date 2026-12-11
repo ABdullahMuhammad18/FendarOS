@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Bring an existing account's keyboard shortcuts up to date with FendarOS
+(new accounts get them from /etc/skel): Win+C Assistant, Win+Shift+C talk to
+it, Win+W widgets (Overview keeps Win+Tab), Win+V clipboard history. Taken
+up at the next sign-in. Shortcuts you changed yourself are left alone.
+"""
+import os
+import re
+
+PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "kglobalshortcutsrc")
+SERVICES = {
+    "fendaros-assistant.desktop": [("_launch", "Meta+C"), ("talk", "Meta+Shift+C")],
+    "fendaros-widgets.desktop": [("_launch", "Meta+W")],
+    "fendaros-clipboard.desktop": [("_launch", "Meta+V")],
+}
+
+
+def main():
+    try:
+        with open(PATH, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return 0
+    group = ""
+    out = []
+    groups = set()
+    for line in lines:
+        m = re.match(r"^\[(.*)\]\s*$", line)
+        if m:
+            group = m.group(1)
+            groups.add(group)
+        elif group == "kwin" and line.startswith("Overview="):
+            cur, _, rest = line[len("Overview="):].partition(",")
+            keys = [k for k in cur.split("\\t") if k and k != "Meta+W"] or ["Meta+Tab"]
+            line = "Overview=" + "\\t".join(keys) + "," + rest
+        elif group == "plasmashell" and line.startswith("show-on-mouse-pos="):
+            cur, _, rest = line[len("show-on-mouse-pos="):].partition(",")
+            if "Meta+V" in cur.split("\\t"):
+                line = "show-on-mouse-pos=none," + rest
+        out.append(line)
+    text = "\n".join(out) + "\n"
+    if "plasmashell" in groups and not re.search(r"^show-on-mouse-pos=", text, re.M):
+        text = text.replace("[plasmashell]\n", "[plasmashell]\nshow-on-mouse-pos=none,Meta+V,Show Clipboard Items at Mouse Position\n", 1)
+    elif "plasmashell" not in groups:
+        text += "\n[plasmashell]\nshow-on-mouse-pos=none,Meta+V,Show Clipboard Items at Mouse Position\n"
+    for svc, keys in SERVICES.items():
+        g = f"services][{svc}"
+        if g in groups:
+            for k, v in keys:
+                block = re.search(r"^\[" + re.escape(g) + r"\]\n((?:(?!\[).*\n?)*)", text, re.M)
+                if block and not re.search(r"^" + re.escape(k) + "=", block.group(1), re.M):
+                    text = text.replace(block.group(0), block.group(0).rstrip("\n") + f"\n{k}={v}\n", 1)
+        else:
+            text += f"\n[{g}]\n" + "".join(f"{k}={v}\n" for k, v in keys)
+    if text != "\n".join(lines) + "\n":
+        with open(PATH + ".new", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(PATH + ".new", PATH)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,4 @@
+// FendarOS: a restore point before packages are updated or removed
+// (fendaros-restore-point; at most one every 6 hours, the 3 newest are kept).
+DPkg::Pre-Install-Pkgs { "/usr/local/sbin/fendaros-restore-point apt-hook || true"; };
+DPkg::Tools::Options::/usr/local/sbin/fendaros-restore-point::Version "2";

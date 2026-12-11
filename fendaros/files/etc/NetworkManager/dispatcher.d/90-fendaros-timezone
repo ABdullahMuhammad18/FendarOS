@@ -1,0 +1,9 @@
+#!/bin/sh
+# FendarOS: set the time zone automatically when the network comes up or changes
+# (fendaros-timezone; off with "fendaros-timezone off").
+case "$2" in
+    up|connectivity-change|dhcp4-change)
+        [ -x /usr/local/sbin/fendaros-timezone ] && /usr/local/sbin/fendaros-timezone check >/dev/null 2>&1 &
+        ;;
+esac
+exit 0

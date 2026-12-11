@@ -1,0 +1,14 @@
+[Unit]
+Description=FendarOS: undo the last update (asks first)
+After=basic.target local-fs.target plymouth-start.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fendaros-restore-point undo
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes

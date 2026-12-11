@@ -3,3 +3,4 @@ output/
 boot-test/
 previews/
 *.iso
+__pycache__/

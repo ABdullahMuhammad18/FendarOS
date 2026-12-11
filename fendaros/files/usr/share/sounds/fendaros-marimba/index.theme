@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=FendarOS Marimba
+Comment=FendarOS sounds, marimba voice
+Inherits=fendaros,ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

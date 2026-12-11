@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=FendarOS Crystal
+Comment=FendarOS sounds, crystal voice
+Inherits=fendaros,ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

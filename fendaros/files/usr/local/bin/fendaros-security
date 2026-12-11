@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""FendarOS Security Center: is this PC protected? One place for the firewall,
+updates (system and firmware), Secure Boot, disk encryption, AppArmor, kernel
+hardening, private Wi-Fi address, screen lock, backups, restore points and the
+clock, each with a one-click fix where FendarOS can fix it.
+
+    fendaros-security          open it
+    fendaros-security --print  the checks as JSON
+"""
+import datetime as dt
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+QML = os.environ.get("FENDAROS_SECURITY_QML", "/usr/share/fendaros/security/main.qml")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+FIX = "/usr/local/sbin/fendaros-security-fix"
+
+
+def sh(*cmd, timeout=20):
+    try:
+        r = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout
+    except (OSError, subprocess.SubprocessError):
+        return 127, ""
+
+
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def kconf(name, group, key):
+    """A KDE setting: the account's value, else the system default."""
+    for path in (os.path.join(CONF, name), os.path.join("/etc/xdg", name)):
+        text = read(path)
+        m = re.search(r"^\[" + re.escape(group) + r"\]\s*$(.*?)(?=^\[|\Z)", text, re.M | re.S)
+        if m:
+            v = re.search(r"^" + re.escape(key) + r"\s*=\s*(.*)$", m.group(1), re.M)
+            if v:
+                return v.group(1).strip()
+    return ""
+
+
+def autologin_user():
+    """The account SDDM signs in by itself, if any (the last file wins)."""
+    import configparser
+    user = ""
+    for f in ["/etc/sddm.conf"] + sorted(glob.glob("/etc/sddm.conf.d/*.conf")):
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            cp.read(f)
+        except configparser.Error:
+            continue
+        if cp.has_option("Autologin", "User"):
+            user = cp.get("Autologin", "User").strip()
+    return user
+
+
+def ago(ts):
+    if not ts:
+        return "never"
+    d = (dt.datetime.now() - ts).days
+    return "today" if d <= 0 else "yesterday" if d == 1 else f"{d} days ago"
+
+
+def check(id, group, title, ok, detail, fix="", fix_label="", icon="security-high"):
+    # ok: True = fine, False = needs attention, None = for your information
+    return {"id": id, "group": group, "title": title, "ok": ok, "detail": detail,
+            "fix": fix, "fixLabel": fix_label, "icon": icon}
+
+
+def checks():
+    out = []
+    # ---- protection
+    ufw_on = "ENABLED=yes" in read("/etc/ufw/ufw.conf") and sh("systemctl", "is-active", "--quiet", "ufw")[0] == 0
+    out.append(check("firewall", "Protection", "Firewall", ufw_on,
+                     "Blocks connections from outside; sharing works on your own network only." if ufw_on
+                     else "Off: other computers can try to connect to yours.", "firewall", "Turn on", "security-high"))
+    aa = read("/sys/module/apparmor/parameters/enabled").strip() == "Y"
+    out.append(check("apparmor", "Protection", "App confinement (AppArmor)", aa,
+                     "Apps with a profile can only reach what they need." if aa else "Off.", "", "", "security-medium"))
+    hard = all(read(f"/proc/sys/{p}").strip() not in ("", "0") for p in
+               ("kernel/kptr_restrict", "kernel/dmesg_restrict", "kernel/yama/ptrace_scope"))
+    out.append(check("hardening", "Protection", "System hardening", hard,
+                     "Kernel secrets hidden, apps cannot spy on each other." if hard else "Not fully applied.",
+                     "hardening", "Apply", "security-high"))
+    sb = glob.glob("/sys/firmware/efi/efivars/SecureBoot-*")
+    if sb:
+        try:
+            on = open(sb[0], "rb").read()[-1] == 1
+        except OSError:
+            on = False
+        out.append(check("secureboot", "Protection", "Secure Boot", True if on else None,
+                         "Only signed start-up software can run." if on else
+                         "Off. FendarOS can start with it on: turn it on in the BIOS (on HP, press F10 while the PC starts).",
+                         "", "", "security-high" if on else "security-low"))
+    else:
+        out.append(check("secureboot", "Protection", "Secure Boot", None, "This PC starts in legacy (BIOS) mode.", "", "", "security-low"))
+    # ---- updates
+    auto = re.search(r'Unattended-Upgrade\s+"1"', read("/etc/apt/apt.conf.d/20auto-upgrades")) is not None \
+        and os.path.exists("/usr/bin/unattended-upgrade")
+    out.append(check("autoupdates", "Updates", "Automatic security updates", auto,
+                     "Security fixes install by themselves every day." if auto else "Off: security fixes wait for you.",
+                     "auto-updates", "Turn on", "system-software-update"))
+    code, text = sh("apt", "list", "--upgradable", timeout=30)
+    pending = [line for line in text.splitlines() if "upgradable from" in line]
+    out.append(check("updates", "Updates", "System updates", not pending,
+                     "Up to date." if not pending else f"{len(pending)} update{'s' if len(pending) != 1 else ''} ready.",
+                     "open-updates", "Update", "system-software-update"))
+    if shutil.which("fwupdmgr"):
+        code, text = sh("fwupdmgr", "get-updates", "--json", timeout=40)
+        try:
+            n = len(json.loads(text).get("Devices", []))
+        except ValueError:
+            n = 0
+        out.append(check("firmware", "Updates", "Firmware (BIOS and devices)", n == 0,
+                         "Up to date, as far as the PC maker publishes updates for Linux (LVFS)." if n == 0
+                         else f"{n} firmware update{'s' if n != 1 else ''} ready.", "open-updates", "Update", "cpu"))
+    # ---- privacy
+    mac = os.path.exists("/etc/NetworkManager/conf.d/90-fendaros-privacy.conf")
+    out.append(check("wifi", "Privacy", "Private Wi-Fi address", mac,
+                     "Each Wi-Fi network sees a different address for this PC." if mac else "Off.", "", "", "network-wireless"))
+    lock = kconf("kscreenlockerrc", "Daemon", "Autolock").lower() != "false" and \
+        kconf("kscreenlockerrc", "Daemon", "LockOnResume").lower() != "false"
+    out.append(check("screenlock", "Privacy", "Screen lock", lock,
+                     "Locks after a few idle minutes and when the PC wakes." if lock else "Your screen does not lock by itself.",
+                     "screen-lock", "Turn on", "system-lock-screen"))
+    auto_login = autologin_user() != ""
+    out.append(check("signin", "Privacy", "Password at start-up", not auto_login,
+                     "Your password is needed to get in." if not auto_login else
+                     "Signs in by itself: anyone who opens your laptop gets in.", "autologin-off", "Ask for my password", "dialog-password"))
+    # ---- your data
+    root_crypt = "crypt" in sh("lsblk", "-n", "-s", "-o", "TYPE", sh("findmnt", "-n", "-o", "SOURCE", "/")[1].strip())[1]
+    out.append(check("encryption", "Your data", "Disk encryption", True if root_crypt else None,
+                     "Your disk is encrypted." if root_crypt else
+                     "Not encrypted: a stolen disk could be read. It can be turned on when reinstalling (Erase disk, then Encrypt).",
+                     "", "", "drive-harddisk-encrypted" if root_crypt else "drive-harddisk"))
+    code, last = sh("gsettings", "get", "org.gnome.DejaDup", "last-backup")
+    when = None
+    m = re.search(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", last or "")
+    if m:
+        when = dt.datetime.fromisoformat(m.group(1))
+    recent = when is not None and (dt.datetime.now() - when).days <= 14
+    out.append(check("backups", "Your data", "Backups of your files", recent,
+                     f"Last backup: {ago(when)}." if when else "No backup yet: your files are only on this disk.",
+                     "open-backups", "Back up now" if when else "Set up", "deja-dup"))
+    try:
+        rp = json.loads(read("/var/lib/fendaros/restore-points.json", "{}"))
+    except ValueError:
+        rp = {}
+    pts = rp.get("points") or []
+    paused = rp.get("paused")
+    if pts:
+        newest = dt.datetime.fromisoformat(pts[-1]["date"])
+        detail = f"{len(pts)} kept; newest {ago(newest)} ({pts[-1]['comment']})."
+    elif paused == "low-space":
+        detail = "Paused: not enough free space on the system disk."
+    else:
+        detail = "None yet: FendarOS makes one before the next update."
+    out.append(check("restore", "Your data", "Restore points", True if pts else None, detail,
+                     "restore-now", "Make one now", "document-revert"))
+    # ---- clock
+    code, ntp = sh("timedatectl", "show", "-p", "NTP", "--value")
+    out.append(check("clock", "Device", "Automatic time", ntp.strip() == "yes",
+                     "Set from the internet (updates need the right date)." if ntp.strip() == "yes" else "Off.",
+                     "ntp", "Turn on", "preferences-system-time"))
+    code, tz = sh("/usr/local/sbin/fendaros-timezone", "status")
+    try:
+        tzi = json.loads(tz)
+    except ValueError:
+        tzi = {}
+    out.append(check("timezone", "Device", "Automatic time zone", None,
+                     (f"On: {tzi.get('timezone', '')}." if tzi.get("automatic") else f"Off: {tzi.get('timezone', '')}.")
+                     + " Asks an online service roughly where you are when you connect.",
+                     "timezone-off" if tzi.get("automatic") else "timezone-on",
+                     "Turn off" if tzi.get("automatic") else "Turn on", "preferences-system-time"))
+    return out
+
+
+def run_fix(action):
+    """Do the fix for one check. Returns a short message."""
+    user_level = {
+        "open-updates": ["plasma-discover", "--mode", "update"],
+        "open-backups": ["deja-dup"],
+    }
+    if action in user_level:
+        subprocess.Popen(user_level[action], start_new_session=True)
+        return ""
+    if action == "screen-lock":
+        for k in ("Autolock", "LockOnResume"):
+            sh("kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Daemon", "--key", k, "true")
+        return "Screen lock is on."
+    if action in ("timezone-on", "timezone-off"):
+        code, _ = sh("/usr/local/sbin/fendaros-timezone", action.split("-")[1], timeout=120)
+        return "" if code == 0 else "Not changed."
+    if action == "restore-now":
+        code, _ = sh("pkexec", "/usr/local/sbin/fendaros-restore-point", "now", timeout=3600)
+        return "Restore point made." if code == 0 else "No restore point was made."
+    if action == "undo-update":
+        code, _ = sh("/usr/local/sbin/fendaros-restore-point", "undo-on-restart", timeout=120)
+        return "" if code == 0 else "Could not restart into Undo the last update."
+    code, _ = sh("pkexec", FIX, action, timeout=300)
+    return "Done." if code == 0 else "Not changed."
+
+
+def main():
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+    import threading
+    from PyQt6.QtCore import QObject, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+    from PyQt6.QtGui import QIcon
+    from PyQt6.QtQml import QQmlApplicationEngine
+    from PyQt6.QtWidgets import QApplication
+
+    class Backend(QObject):
+        changed = pyqtSignal()
+        message = pyqtSignal(str)
+
+        def __init__(self):
+            super().__init__()
+            self._checks = []
+            self._busy = True
+            self.refresh()
+
+        @pyqtProperty("QVariantList", notify=changed)
+        def checks(self):
+            return self._checks
+
+        @pyqtProperty(bool, notify=changed)
+        def busy(self):
+            return self._busy
+
+        @pyqtProperty(int, notify=changed)
+        def problems(self):
+            return sum(1 for c in self._checks if c["ok"] is False)
+
+        @pyqtProperty("QVariantList", notify=changed)
+        def restorePoints(self):
+            try:
+                return json.loads(read("/var/lib/fendaros/restore-points.json", "{}")).get("points") or []
+            except ValueError:
+                return []
+
+        @pyqtSlot()
+        def refresh(self):
+            self._busy = True
+            self.changed.emit()
+
+            def work():
+                self._checks = checks()
+                self._busy = False
+                self.changed.emit()
+            threading.Thread(target=work, daemon=True).start()
+
+        @pyqtSlot(str)
+        def fix(self, action):
+            self._busy = True
+            self.changed.emit()
+
+            def work():
+                msg = run_fix(action)
+                if msg:
+                    self.message.emit(msg)
+                self._checks = checks()
+                self._busy = False
+                self.changed.emit()
+            threading.Thread(target=work, daemon=True).start()
+
+        @pyqtSlot()
+        def openTimeshift(self):
+            subprocess.Popen(["timeshift-launcher"], start_new_session=True)
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("fendaros-security")
+    app.setApplicationDisplayName("Security Center")
+    app.setDesktopFileName("fendaros-security")
+    app.setWindowIcon(QIcon.fromTheme("fendaros-security"))
+    engine = QQmlApplicationEngine()
+    engine.setInitialProperties({"backend": Backend()})
+    engine.load(QUrl.fromLocalFile(QML))
+    if not engine.rootObjects():
+        return 1
+    return app.exec()
+
+
+if __name__ == "__main__":
+    if "--print" in sys.argv:
+        print(json.dumps(checks(), indent=1))
+        sys.exit(0)
+    sys.exit(main())

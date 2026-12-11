@@ -16,6 +16,26 @@ import subprocess
 import sys
 
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "fendaros", "screentime")
+LIMITS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "fendaros", "screentime.json")
+
+
+def load_limits():
+    try:
+        with open(LIMITS, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
+    cfg.setdefault("apps", [])
+    cfg.setdefault("known", [])
+    cfg.setdefault("downtime", {"on": False, "from": "22:00", "to": "07:00", "allowed": []})
+    return cfg
+
+
+def save_limits(cfg):
+    os.makedirs(os.path.dirname(LIMITS), exist_ok=True)
+    with open(LIMITS + ".new", "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=1)
+    os.replace(LIMITS + ".new", LIMITS)
 QML = os.environ.get("FENDAROS_SCREENTIME_QML", "/usr/share/fendaros/screentime/main.qml")
 APP_DIRS = [os.path.expanduser("~/.local/share/applications"), "/usr/local/share/applications",
             "/usr/share/applications", os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
@@ -74,13 +94,14 @@ def summary(apps_seconds, names):
         if secs < 30:
             continue
         name, icon = names.info(app_id)
-        rows.append({"name": name, "icon": icon, "seconds": int(secs), "share": secs / total})
+        rows.append({"name": name, "icon": icon, "seconds": int(secs), "share": secs / total, "ids": [app_id]})
     # the same app can come under two ids: merge by name
     merged = {}
     for r in rows:
-        m = merged.setdefault(r["name"], dict(r, seconds=0, share=0))
+        m = merged.setdefault(r["name"], dict(r, seconds=0, share=0, ids=[]))
         m["seconds"] += r["seconds"]
         m["share"] += r["share"]
+        m["ids"] = sorted(set(m["ids"] + r["ids"]))
     return sorted(merged.values(), key=lambda r: -r["seconds"])[:12]
 
 
@@ -136,9 +157,61 @@ def main():
         def startOnWeek(self):
             return "--week" in sys.argv
 
+        @pyqtProperty(int, constant=True)
+        def startTab(self):
+            return 2 if "--limits" in sys.argv else 1 if "--week" in sys.argv else 0
+
         @pyqtSlot()
         def refresh(self):
             self._data = snapshot()
+            self.changed.emit()
+
+        # ---- limits and Downtime
+        @pyqtProperty("QVariantMap", notify=changed)
+        def limits(self):
+            cfg = load_limits()
+            by_name = {a["name"]: a for a in cfg["apps"]}
+            rows = []
+            for a in self._data["week"]["apps"]:
+                rows.append({"name": a["name"], "icon": a["icon"], "ids": a["ids"],
+                             "minutes": int(by_name.get(a["name"], {}).get("minutes", 0)),
+                             "allowed": bool(set(a["ids"]) & set(cfg["downtime"].get("allowed", [])))})
+            for a in cfg["apps"]:      # limited apps not used this week
+                if a["name"] not in [r["name"] for r in rows]:
+                    rows.append({"name": a["name"], "icon": a.get("icon", "application-x-executable"), "ids": a["ids"],
+                                 "minutes": int(a.get("minutes", 0)), "allowed": False})
+            return {"apps": rows, "downtime": cfg["downtime"]}
+
+        def _remember(self, cfg, name, ids):
+            known = [k for k in cfg["known"] if k.get("name") != name]
+            known.append({"name": name, "ids": list(ids)})
+            cfg["known"] = known
+
+        @pyqtSlot(str, "QVariantList", int)
+        def setLimit(self, name, ids, minutes):
+            cfg = load_limits()
+            cfg["apps"] = [a for a in cfg["apps"] if a.get("name") != name]
+            if minutes > 0:
+                cfg["apps"].append({"name": name, "ids": list(ids), "minutes": minutes})
+            self._remember(cfg, name, ids)
+            save_limits(cfg)
+            self.changed.emit()
+
+        @pyqtSlot(bool, str, str)
+        def setDowntime(self, on, start, end):
+            cfg = load_limits()
+            cfg["downtime"].update({"on": on, "from": start, "to": end})
+            save_limits(cfg)
+            self.changed.emit()
+
+        @pyqtSlot(str, "QVariantList", bool)
+        def setAllowed(self, name, ids, allowed):
+            cfg = load_limits()
+            have = set(cfg["downtime"].get("allowed", []))
+            have = (have | set(ids)) if allowed else (have - set(ids))
+            cfg["downtime"]["allowed"] = sorted(have)
+            self._remember(cfg, name, ids)
+            save_limits(cfg)
             self.changed.emit()
 
     app = QApplication(sys.argv)

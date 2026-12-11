@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{"Name": "FendarOS"}],
+        "Id": "FendarOS-Aurora",
+        "License": "CC-BY-SA-4.0",
+        "Name": "FendarOS Aurora"
+    }
+}

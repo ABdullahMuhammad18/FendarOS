@@ -1,0 +1,70 @@
+name: Assistant engines
+
+# The speech engine the Assistant downloads when you first talk to it
+# (whisper.cpp's whisper-cli, MIT licence). Upstream has no Linux build, so it
+# is built here on Debian 13 for any x86-64 PC with AVX2 (Intel 2013 and later),
+# as one self-contained program, tested on a speech sample, and kept on the
+# "assistant-engines" release. fendaros-assistant checks GitHub's checksum of
+# the file when it downloads it.
+on:
+  push:
+    branches: [dev, main]
+    paths: [.github/workflows/assistant-engines.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: assistant-engines
+  cancel-in-progress: false
+
+env:
+  WHISPER_TAG: v1.9.3
+
+jobs:
+  whisper:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build whisper-cli on Debian 13
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e WHISPER_TAG debian:trixie bash -euo pipefail -c '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends ca-certificates git cmake g++ make curl ffmpeg >/dev/null
+            git clone -q --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp /tmp/w
+            cd /tmp/w
+            cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+              -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON \
+              -DGGML_OPENMP=OFF -DWHISPER_SDL2=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF > /tmp/cmake.log
+            cmake --build build -j"$(nproc)" --target whisper-cli > /tmp/build.log || { tail -60 /tmp/build.log; exit 1; }
+            strip build/bin/whisper-cli
+            echo "== needs"; ldd build/bin/whisper-cli
+            if ldd build/bin/whisper-cli | grep -E "libggml|libwhisper|not found"; then echo "not self-contained"; exit 1; fi
+            ./build/bin/whisper-cli --version 2>&1 | tail -n 3 || true
+            out="/work/whisper-$WHISPER_TAG"
+            mkdir -p "$out"
+            cp build/bin/whisper-cli LICENSE "$out/"
+            printf "whisper.cpp %s (%s), built for FendarOS on Debian 13: AVX2, no GPU.\n" "$WHISPER_TAG" "$(git rev-parse HEAD)" > "$out/BUILD-INFO"
+            # test it: the sample in the repository, with the model the Assistant uses
+            curl -fsSL -o /tmp/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+            sha256sum /tmp/ggml-base.bin
+            ffmpeg -loglevel error -y -i samples/jfk.wav -ar 16000 -ac 1 /tmp/jfk.wav
+            time "$out/whisper-cli" -m /tmp/ggml-base.bin -f /tmp/jfk.wav -l auto -nt -np -t "$(nproc)" | tee /tmp/said.txt
+            grep -qi "ask not what your country" /tmp/said.txt
+          '
+          cd "$GITHUB_WORKSPACE"
+          tar czf "whisper-cli-$WHISPER_TAG-linux-x64.tar.gz" "whisper-$WHISPER_TAG"
+          sha256sum "whisper-cli-$WHISPER_TAG-linux-x64.tar.gz" | tee checksum.txt
+      - name: Publish on the "assistant-engines" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view assistant-engines >/dev/null 2>&1; then
+            gh release create assistant-engines --prerelease --target "$GITHUB_SHA" \
+              --title "Assistant engines (downloaded by the Assistant)" \
+              --notes "Programs FendarOS's Assistant downloads the first time they are needed. whisper-cli: whisper.cpp (MIT, https://github.com/ggml-org/whisper.cpp) built on Debian 13 for x86-64 with AVX2. Not a FendarOS release."
+          fi
+          gh release upload assistant-engines "whisper-cli-$WHISPER_TAG-linux-x64.tar.gz" --clobber
+          gh release view assistant-engines --json assets --jq '.assets[] | "\(.name) \(.digest)"'

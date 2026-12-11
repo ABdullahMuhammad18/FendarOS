@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{"Name": "FendarOS"}],
+        "Id": "FendarOS-Ocean",
+        "License": "CC-BY-SA-4.0",
+        "Name": "FendarOS Ocean"
+    }
+}

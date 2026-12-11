@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""FendarOS restore points: a copy of the system (apps and settings, not your
+files in /home) made before updates, so a bad update can be undone.
+
+    fendaros-restore-point now              make one now
+    fendaros-restore-point list             the restore points (JSON)
+    fendaros-restore-point setup            set Timeshift up for this PC (once)
+    fendaros-restore-point first            the first restore point, if none yet
+    fendaros-restore-point undo-on-restart  restart into "Undo the last update"
+    fendaros-restore-point undo             (boot menu) put the system back to
+                                            the newest restore point, after asking
+    fendaros-restore-point apt-hook         (apt) before packages are updated
+
+Made with Timeshift (rsync, on the system disk). FendarOS keeps the 3 newest
+it made; its first one takes a few minutes, later ones only copy changes. Not
+copied: /home, VM disks, Flatpak apps, caches. Status for the Security Center:
+/var/lib/fendaros/restore-points.json.
+"""
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+KEEP = 3
+TAG = "FendarOS:"                   # start of the comment on restore points made here
+STATUS = "/var/lib/fendaros/restore-points.json"
+CONFIG = "/etc/timeshift/timeshift.json"
+LOCK = "/run/fendaros-restore-point.lock"
+MIN_FREE_FIRST = 15 * 1024 ** 3     # free space needed for the first one
+MIN_FREE_LATER = 5 * 1024 ** 3
+EXCLUDE = ["/home/**", "/root/**", "/var/cache/**", "/var/tmp/**", "/var/log/journal/**",
+           "/var/lib/flatpak/**", "/var/lib/libvirt/images/**", "/var/lib/docker/**",
+           "/swapfile", "/swap.img", "/timeshift/**"]
+
+
+def say(*a):
+    print("FendarOS restore point:", *a, flush=True)
+
+
+def running_system():
+    """Not inside an image build or a container: there is nothing to restore."""
+    if not os.path.isdir("/run/systemd/system"):
+        return False
+    r = subprocess.run(["systemd-detect-virt", "--container", "--quiet"])
+    return r.returncode != 0
+
+
+def sh(*cmd, timeout=None):
+    return subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout)
+
+
+def free_bytes():
+    st = os.statvfs("/")
+    return st.f_bavail * st.f_frsize
+
+
+def write_status(points, paused=None):
+    os.makedirs(os.path.dirname(STATUS), exist_ok=True)
+    tmp = STATUS + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"points": points, "keep": KEEP, "paused": paused, "updated": int(time.time())}, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATUS)
+
+
+def configured():
+    return shutil.which("timeshift") and os.path.exists(CONFIG)
+
+
+def setup():
+    """Timeshift on the system disk, rsync mode, no schedules (FendarOS makes
+    them before updates), and the folders above left out."""
+    if not shutil.which("timeshift"):
+        say("Timeshift is not installed")
+        return False
+    uuid = sh("findmnt", "-n", "-o", "UUID", "/").stdout.strip()
+    if not uuid:
+        say("could not find the system disk")
+        return False
+    try:
+        with open(CONFIG) as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
+    cfg.update({
+        "backup_device_uuid": cfg.get("backup_device_uuid") or uuid,
+        "parent_device_uuid": cfg.get("parent_device_uuid", ""),
+        "do_first_run": "false",
+        "btrfs_mode": "false",
+        "include_btrfs_home_for_backup": "false",
+        "include_btrfs_home_for_restore": "false",
+        "stop_cron_emails": "true",
+        "schedule_monthly": "false", "schedule_weekly": "false", "schedule_daily": "false",
+        "schedule_hourly": "false", "schedule_boot": "false",
+        "count_monthly": "2", "count_weekly": "3", "count_daily": "5", "count_hourly": "6", "count_boot": "5",
+        "date_format": "%Y-%m-%d %H:%M:%S",
+    })
+    excl = cfg.get("exclude") or []
+    for e in EXCLUDE:
+        if e not in excl:
+            excl.append(e)
+    cfg["exclude"] = excl
+    cfg.setdefault("exclude-apps", [])
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w") as f:
+        json.dump(cfg, f, indent=2)
+    refresh()
+    return True
+
+
+def points():
+    """Restore points FendarOS made, oldest first: [{name, date, comment}]."""
+    if not configured():
+        return []
+    out = sh("timeshift", "--list", "--scripted", timeout=120).stdout
+    found = []
+    for line in out.splitlines():
+        m = re.match(r"\s*\d+\s+>\s+(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)\s+(\S*)\s*(.*)$", line)
+        if not m:
+            continue
+        name, tags, comment = m.group(1), m.group(2), m.group(3).strip()
+        if not comment.startswith(TAG):
+            continue
+        when = dt.datetime.strptime(name, "%Y-%m-%d_%H-%M-%S")
+        found.append({"name": name, "date": when.isoformat(), "comment": comment[len(TAG):].strip()})
+    return sorted(found, key=lambda p: p["name"])
+
+
+def refresh(paused=None):
+    try:
+        write_status(points(), paused)
+    except (OSError, subprocess.SubprocessError) as e:
+        say("could not write the status:", e)
+
+
+def make(comment, min_gap_hours=0):
+    """Make a restore point, keep the newest KEEP. Returns True if one was made."""
+    if not running_system():
+        return False
+    if not configured() and not setup():
+        return False
+    lock = open(LOCK, "w")
+    try:
+        fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        say("another restore point is being made")
+        return False
+    try:
+        have = points()
+        if have and min_gap_hours:
+            newest = dt.datetime.strptime(have[-1]["name"], "%Y-%m-%d_%H-%M-%S")
+            if dt.datetime.now() - newest < dt.timedelta(hours=min_gap_hours):
+                return False        # one was made recently enough
+        need = MIN_FREE_LATER if have else MIN_FREE_FIRST
+        if free_bytes() < need:
+            say(f"paused: less than {need // 1024 ** 3} GB free on the system disk")
+            refresh(paused="low-space")
+            return False
+        say("making a restore point" + ("" if have else " (the first one takes a few minutes)") + "…")
+        r = subprocess.run(["nice", "-n", "10", "ionice", "-c3", "timeshift", "--create", "--scripted",
+                            "--tags", "O", "--comments", f"{TAG} {comment}"], capture_output=True, text=True)
+        if r.returncode != 0:
+            say("could not make it:", (r.stderr or r.stdout).strip().splitlines()[-1:] or "")
+            refresh(paused="failed")
+            return False
+        have = points()
+        for old in have[:-KEEP] if len(have) > KEEP else []:
+            sh("timeshift", "--delete", "--snapshot", old["name"], "--scripted", timeout=600)
+        refresh()
+        say("done")
+        return True
+    finally:
+        lock.close()
+
+
+def planned_changes(data):
+    """How many packages apt is about to update, downgrade or remove (from the
+    DPkg::Pre-Install-Pkgs version 2 text: settings, a blank line, then one
+    line per package: name old-version compare new-version file)."""
+    body = data.split("\n\n", 1)[1] if "\n\n" in data else ""
+    changed = 0
+    for line in body.splitlines():
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        old, cmp, new, what = parts[1], parts[2], parts[3], parts[4]
+        if what == "**REMOVE**" or (old != "-" and cmp in ("<", ">") and new != "-"):
+            changed += 1
+    return changed
+
+
+def apt_hook():
+    """Called by apt (DPkg::Pre-Install-Pkgs, version 2) with the planned
+    changes on standard input: a restore point when packages are updated or
+    removed (new installs alone do not need one), at most one every 6 hours."""
+    data = sys.stdin.read()
+    if not running_system():
+        return 0
+    changed = planned_changes(data)
+    if changed:
+        make(f"before updating {changed} package{'s' if changed != 1 else ''}", min_gap_hours=6)
+    return 0
+
+
+def undo():
+    """The boot menu's "Undo the last update": ask on the screen, then restore."""
+    subprocess.run(["plymouth", "quit"], capture_output=True)
+    have = points()
+    print("\033[2J\033[H")
+    print("  FendarOS: undo the last update\n")
+    if not have:
+        print("  There is no restore point yet.\n")
+        input("  Press Enter to start FendarOS normally. ")
+        return start_normally()
+    p = have[-1]
+    when = dt.datetime.fromisoformat(p["date"]).strftime("%d %B %Y, %H:%M")
+    print(f"  Restore point: {when} ({p['comment']})\n")
+    print("  This puts the system (apps, drivers and settings outside your home folder)")
+    print("  back to that moment. Your own files in /home are not touched.\n")
+    answer = input("  Type yes and press Enter to restore, or just press Enter to start normally: ")
+    if answer.strip().lower() != "yes":
+        return start_normally()
+    print("\n  Restoring. This takes a few minutes; do not turn the PC off.\n")
+    r = subprocess.run(["timeshift", "--restore", "--snapshot", p["name"], "--scripted", "--yes", "--skip-grub"])
+    print("\n  Done. Restarting…" if r.returncode == 0 else "\n  The restore did not finish. Restarting normally…")
+    time.sleep(3)
+    subprocess.run(["systemctl", "reboot"])
+    return r.returncode
+
+
+def start_normally():
+    subprocess.run(["systemctl", "isolate", "graphical.target"])
+    return 0
+
+
+def undo_on_restart():
+    if os.geteuid() != 0:
+        return subprocess.run(["pkexec", "/usr/local/sbin/fendaros-restore-point", "undo-on-restart"]).returncode
+    if not points():
+        say("there is no restore point yet")
+        return 1
+    if subprocess.run(["grub-reboot", "fendaros-undo"]).returncode != 0:
+        say("could not set the boot menu; restart and choose 'Undo the last update' (hold Esc while starting)")
+        return 1
+    subprocess.Popen(["systemctl", "reboot"])
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "list"
+    if cmd == "list":
+        print(json.dumps(points(), indent=2))
+        return 0
+    if cmd != "apt-hook" and cmd != "undo-on-restart" and os.geteuid() != 0:
+        return subprocess.run(["pkexec", "/usr/local/sbin/fendaros-restore-point", *argv[1:]]).returncode
+    if cmd == "apt-hook":
+        return apt_hook()
+    if cmd == "now":
+        return 0 if make("made by you") else 1
+    if cmd == "setup":
+        return 0 if setup() else 1
+    if cmd == "first":
+        if not configured():
+            setup()
+        if not points():
+            make("the first restore point")
+        else:
+            refresh()
+        return 0
+    if cmd == "undo":
+        return undo()
+    if cmd == "undo-on-restart":
+        return undo_on_restart()
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

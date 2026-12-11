@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Clipboard
+GenericName=Clipboard history
+Comment=What you copied lately. Pick one to copy it again, then press Ctrl+V.
+Exec=/usr/local/bin/fendaros-clipboard
+Icon=edit-paste
+Categories=Utility;
+Keywords=clipboard;history;copy;paste;pin;klipper;
+X-KDE-Shortcuts=Meta+V
+NoDisplay=false
+StartupNotify=false

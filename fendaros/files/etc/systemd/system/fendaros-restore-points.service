@@ -1,0 +1,13 @@
+[Unit]
+Description=FendarOS: set up restore points and make the first one
+After=graphical.target
+ConditionPathExists=/usr/bin/timeshift
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fendaros-restore-point first
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=graphical.target

@@ -279,6 +279,91 @@ sleep 6
 shot 21b-screen-time-week
 kill $p 2>/dev/null; sleep 1
 
+step "App limits and Downtime"
+mkdir -p "$HOME/.config/fendaros"
+printf '{"apps":[{"name":"Firefox","ids":["firefox","firefox-esr"],"minutes":60}],"downtime":{"on":true,"from":"22:00","to":"07:00","allowed":["org.kde.konsole"]},"known":[]}\n' > "$HOME/.config/fendaros/screentime.json"
+fendaros-screentime --limits > "$OUT/screentime-limits.log" 2>&1 &
+p=$!
+sleep 6
+shot 21c-screen-time-limits
+kill $p 2>/dev/null; sleep 1
+for k in limit downtime; do
+    fendaros-timesup --preview --kind $k --app Firefox --minutes 60 --until 07:00 > "$OUT/timesup-$k.log" 2>&1 &
+    p=$!
+    sleep 4
+    shot "21d-times-up-$k"
+    kill $p 2>/dev/null; sleep 1
+done
+rm -f "$HOME/.config/fendaros/screentime.json"
+
+step "Widgets (Win+W) and clipboard history (Win+V)"
+{ echo "== where am I (for the weather)"; sudo fendaros-timezone check --force; fendaros-timezone status
+  echo "== widgets"; timeout 60 fendaros-widgets --print; } > "$OUT/widgets.txt" 2>&1
+head -c 1500 "$OUT/widgets.txt"; echo
+fendaros-widgets > "$OUT/widgets-window.log" 2>&1 &
+p=$!
+sleep 8
+shot 25a-widgets
+kill $p 2>/dev/null; sleep 1
+fendaros-widgets --preview > "$OUT/widgets-preview.log" 2>&1 &
+p=$!
+sleep 6
+shot 25b-widgets-sample
+kill $p 2>/dev/null; sleep 1
+fendaros-clipboard --print > "$OUT/clipboard.txt" 2>&1
+fendaros-clipboard --preview > "$OUT/clipboard-window.log" 2>&1 &
+p=$!
+sleep 5
+shot 26-clipboard
+kill $p 2>/dev/null; sleep 1
+
+step "Themes: colours, wallpapers, sounds"
+fendaros-themes > "$OUT/themes.log" 2>&1 &
+p=$!
+sleep 7
+shot 27a-themes
+kill $p 2>/dev/null; sleep 1
+{ echo "== ocean"; fendaros-apply-theme --accent ocean; grep -E "^(ColorScheme|AccentColor)=" "$HOME/.config/kdeglobals"
+  cat "$HOME/.config/Kvantum/kvantum.kvconfig"; ls "$HOME/.local/share/color-schemes/" "$HOME/.config/Kvantum/"
+  echo "== sounds"; fendaros-themes --sounds fendaros-marimba bubble; grep -A3 "^\[Sounds\]" "$HOME/.config/kdeglobals"; ls -l "$HOME/.local/share/sounds/fendaros-custom/stereo/"
+  echo "== state"; fendaros-themes --print; } > "$OUT/themes.txt" 2>&1
+cat "$OUT/themes.txt"
+grep -q "^ColorScheme=FendarOSOceanDark" "$HOME/.config/kdeglobals" || echo "FAIL: the Ocean colour theme was not applied" | tee -a "$OUT/themes.txt"
+fendaros-themes > "$OUT/themes2.log" 2>&1 &
+p=$!
+sleep 7
+shot 27b-themes-ocean
+kill $p 2>/dev/null; sleep 1
+fendaros-screentime > /dev/null 2>&1 &
+p=$!
+sleep 5
+shot 27c-screen-time-ocean
+kill $p 2>/dev/null; sleep 1
+fendaros-apply-theme --accent violet > /dev/null 2>&1; fendaros-themes --sounds fendaros "" > /dev/null 2>&1
+
+step "Security Center"
+timeout 120 fendaros-security --print > "$OUT/security.txt" 2>&1
+head -c 2500 "$OUT/security.txt"; echo
+fendaros-security > "$OUT/security-window.log" 2>&1 &
+p=$!
+sleep 10
+shot 28-security-center
+kill $p 2>/dev/null; sleep 1
+
+step "Talking to the Assistant: speech to text, offline"
+{ echo "== download"; time timeout 900 fendaros-assistant --voice-download 2>&1 | tr '\r' '\n' | tail -n 3
+  fendaros-assistant --status
+  for said in "What is the weather like today" "Set a timer for ten minutes"; do
+      espeak-ng -v en-us -s 150 -w /tmp/said.wav "$said" && ffmpeg -loglevel error -y -i /tmp/said.wav -ar 16000 -ac 1 /tmp/said16.wav
+      echo "== said: $said"; echo "== heard: $(fendaros-assistant --transcribe /tmp/said16.wav)"
+  done; } > "$OUT/voice.txt" 2>&1
+cat "$OUT/voice.txt"
+if grep -q "talking: ready" "$OUT/voice.txt"; then
+    grep -qi "== heard:.*timer" "$OUT/voice.txt" || echo "FAIL: speech was not understood" | tee -a "$OUT/voice.txt"
+else
+    echo "SKIP: the speech engine is not published yet" | tee -a "$OUT/voice.txt"
+fi
+
 step "Assistant (Win+C): first start, the download, then questions"
 fendaros-assistant > "$OUT/assistant-window.log" 2>&1 &
 p=$!

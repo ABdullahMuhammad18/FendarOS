@@ -11,6 +11,9 @@ you about the battery and your Screen Time, control music, do sums, and more.
     fendaros-assistant --ask TEXT   ask once in the terminal (no window)
     fendaros-assistant --status     what is downloaded
     fendaros-assistant --download   download the brain now
+    fendaros-assistant --talk       show it and listen (Win+Shift+C): say what you want
+    fendaros-assistant --voice-download   download what talking needs (about 150 MB)
+    fendaros-assistant --transcribe FILE.wav   turn speech in a recording into text
 
 Files: ~/.local/share/fendaros/assistant (the brain), and the choice of brain
 in ~/.config/fendaros/assistant.conf.
@@ -222,6 +225,155 @@ def get_brain(key, progress, cancelled):
             raise ValueError("The download is damaged (checksum). Try again.")
         os.replace(part, dest)
     progress(1.0, "Ready")
+
+
+# ------------------------------------------------------------ talking (offline speech to text)
+# whisper.cpp (MIT) built for FendarOS by .github/workflows/assistant-engines.yml,
+# with OpenAI's Whisper "base" model (MIT) as converted by whisper.cpp. What you
+# say is recorded to a file in /run/user (memory), turned into text here, and
+# deleted straight away.
+def voice_binary():
+    found = sorted(glob.glob(os.path.join(HOME, "whisper-*", "**", "whisper-cli"), recursive=True))
+    return found[-1] if found else ""
+
+
+def voice_model_path():
+    return os.path.join(HOME, "models", brain_conf().get("voice", "model", fallback="ggml-base.bin"))
+
+
+def have_voice():
+    return bool(voice_binary()) and os.path.isfile(voice_model_path())
+
+
+def find_voice_engine():
+    """(tag, url, sha256) of the speech engine on FendarOS's "assistant-engines" release."""
+    cp = brain_conf()
+    repo = cp.get("voice", "repo", fallback="ABdullahMuhammad18/FendarOS")
+    tag = cp.get("voice", "tag", fallback="assistant-engines")
+    pattern = re.compile(cp.get("voice", "asset", fallback=r"^whisper-cli-.*-linux-x64\.tar\.gz$"))
+    release = github_api(f"repos/{repo}/releases/tags/{tag}")
+    for asset in sorted(release.get("assets", []), key=lambda a: a.get("name", ""), reverse=True):
+        if pattern.search(asset.get("name", "")):
+            digest = str(asset.get("digest") or "")
+            sha = cp.get("voice", "sha256", fallback="").strip() or (
+                digest.split(":", 1)[1] if digest.startswith("sha256:") else "")
+            return asset["name"], asset["browser_download_url"], sha
+    raise FileNotFoundError(f"no speech engine on the {tag} release of {repo} yet")
+
+
+def get_voice(progress, cancelled):
+    """Download what talking needs. progress(fraction 0..1, text)."""
+    cp = brain_conf()
+    os.makedirs(os.path.join(HOME, "models"), exist_ok=True)
+    if not voice_binary():
+        progress(0.0, "Getting the speech engine…")
+        name, url, want = find_voice_engine()
+        tmp = download(url, os.path.join(HOME, name), lambda d, t: progress(0.1 * d / max(t, 1), "Getting the speech engine…"),
+                       cancelled)
+        if want and sha256_of(tmp) != want:
+            os.remove(tmp)
+            raise ValueError("The speech engine download is damaged (checksum). Try again.")
+        target = os.path.join(HOME, "whisper-" + name.split("-")[2])
+        shutil.rmtree(target, ignore_errors=True)
+        os.makedirs(target)
+        with tarfile.open(tmp) as tar:
+            tar.extractall(target, filter="data")
+        os.remove(tmp)
+        for exe in glob.glob(os.path.join(target, "**", "whisper-cli"), recursive=True):
+            os.chmod(exe, 0o755)
+    dest = voice_model_path()
+    if not os.path.isfile(dest):
+        repo = cp.get("voice", "model_repo", fallback="ggerganov/whisper.cpp")
+        file = os.path.basename(dest)
+        want = cp.get("voice", "model_sha256", fallback="").strip()
+        if not want:
+            try:
+                with _open(f"https://huggingface.co/api/models/{repo}?blobs=true") as r:
+                    for sib in json.load(r).get("siblings", []):
+                        if sib.get("rfilename") == file and sib.get("lfs"):
+                            want = sib["lfs"]["sha256"]
+            except (OSError, ValueError, KeyError):
+                pass
+        url = f"https://huggingface.co/{repo}/resolve/main/{urllib.parse.quote(file)}"
+        part = download(url, dest, lambda d, t: progress(0.1 + 0.88 * d / max(t, 1),
+                                                         f"{d / 1e6:.0f} of {t / 1e6:.0f} MB"), cancelled)
+        progress(0.99, "Checking the download…")
+        if want and sha256_of(part) != want:
+            os.remove(part)
+            raise ValueError("The download is damaged (checksum). Try again.")
+        os.replace(part, dest)
+    progress(1.0, "Ready")
+
+
+def recorder(path):
+    """A command that records the microphone to a 16 kHz mono WAV file."""
+    if shutil.which("pw-record"):
+        return ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", path]
+    if shutil.which("parecord"):
+        return ["parecord", "--rate=16000", "--channels=1", "--format=s16le", "--file-format=wav", path]
+    if shutil.which("arecord"):
+        return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", path]
+    raise FileNotFoundError("no way to record sound (pw-record, parecord or arecord)")
+
+
+def record(path, level, cancelled, wait_for_speech=7.0, silence_after=1.3, longest=25.0):
+    """Record until you stop talking: after some speech, this much quiet ends it.
+    level(0..1) is called about 12 times a second. Returns True if it heard speech."""
+    import array
+    proc = subprocess.Popen(recorder(path), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    began = time.monotonic()
+    offset, heard, quiet_since, noise = 0, False, None, 0.0
+    try:
+        while proc.poll() is None:
+            time.sleep(0.08)
+            now = time.monotonic() - began
+            if cancelled() or now > longest or (not heard and now > wait_for_speech):
+                break
+            try:
+                with open(path, "rb") as f:
+                    f.seek(max(offset, 44))
+                    data = f.read()
+            except OSError:
+                continue
+            data = data[: len(data) // 2 * 2]
+            if not data:
+                continue
+            offset = max(offset, 44) + len(data)
+            samples = array.array("h", data)
+            rms = (sum(x * x for x in samples[::4]) / max(1, len(samples[::4]))) ** 0.5 / 32768
+            if now < 0.4:                       # the room's own noise
+                noise = min(0.04, max(noise, rms))
+                continue
+            level(min(1.0, rms * 8))
+            loud = rms > max(0.02, noise * 2.5)
+            if loud:
+                heard, quiet_since = True, None
+            elif heard:
+                quiet_since = quiet_since or now
+                if now - quiet_since >= silence_after:
+                    break
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGINT)
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        level(0.0)
+    return heard
+
+
+def transcribe(path):
+    """Speech in a WAV file (16 kHz mono) -> text, offline."""
+    exe, model = voice_binary(), voice_model_path()
+    if not exe or not os.path.isfile(model):
+        raise FileNotFoundError("talking needs a one-time download first")
+    threads = str(max(1, min(8, (os.cpu_count() or 2))))
+    r = subprocess.run([exe, "-m", model, "-f", path, "-l", "auto", "-nt", "-np", "-t", threads],
+                       capture_output=True, text=True, timeout=120)
+    text = " ".join(line.strip() for line in r.stdout.splitlines() if line.strip())
+    text = re.sub(r"\[(?:BLANK_AUDIO|MUSIC|NOISE|SILENCE)\]|\((?:music|silence|noise)\)", "", text, flags=re.I)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 # ------------------------------------------------------------ the brain itself
@@ -688,7 +840,7 @@ class Brain:
 
 
 # ------------------------------------------------------------ the window
-def run_window():
+def run_window(talk=False):
     from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
     from PyQt6.QtGui import QGuiApplication, QIcon
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
@@ -698,8 +850,8 @@ def run_window():
     key = f"fendaros-assistant-{os.getuid()}"
     sock = QLocalSocket()
     sock.connectToServer(key)
-    if sock.waitForConnected(300):          # already running: show/hide it
-        sock.write(b"toggle")
+    if sock.waitForConnected(300):          # already running: show/hide it (or listen)
+        sock.write(b"talk" if talk else b"toggle")
         sock.waitForBytesWritten(300)
         return 0
 
@@ -711,6 +863,10 @@ def run_window():
         failed = pyqtSignal(str)
         toggled = pyqtSignal()
         progressChanged = pyqtSignal()
+        talkRequested = pyqtSignal()
+        heard = pyqtSignal(str)
+        voiceChanged = pyqtSignal()
+        levelChanged = pyqtSignal()
 
         def __init__(self):
             super().__init__()
@@ -720,6 +876,11 @@ def run_window():
             self._progress = 0.0
             self._progressText = ""
             self._stop = False
+            self._listening = ""          # "", "listening" or "understanding"
+            self._level = 0.0
+            self._voiceDownloading = False
+            self._voiceProgress = ""
+            self._stopListening = False
             self.idle = QTimer(self)
             self.idle.timeout.connect(self._idle_check)
             self.idle.start(60_000)
@@ -757,6 +918,98 @@ def run_window():
         @pyqtProperty(str, constant=True)
         def userName(self):
             return user_name()
+
+        # ---- talking
+        @pyqtProperty(bool, constant=True)
+        def talkOnStart(self):
+            return talk
+
+        @pyqtProperty(bool, notify=voiceChanged)
+        def voiceReady(self):
+            return have_voice()
+
+        @pyqtProperty(str, notify=voiceChanged)
+        def listening(self):
+            return self._listening
+
+        @pyqtProperty(bool, notify=voiceChanged)
+        def voiceDownloading(self):
+            return self._voiceDownloading
+
+        @pyqtProperty(str, notify=voiceChanged)
+        def voiceProgress(self):
+            return self._voiceProgress
+
+        @pyqtProperty(float, notify=levelChanged)
+        def level(self):
+            return self._level
+
+        def _set_level(self, v):
+            self._level = v
+            self.levelChanged.emit()
+
+        @pyqtSlot()
+        def downloadVoice(self):
+            if self._voiceDownloading:
+                return
+            self._voiceDownloading = True
+            self._stop = False
+            self.voiceChanged.emit()
+
+            def work():
+                def show(fraction, text):
+                    self._voiceProgress = f"{int(fraction * 100)}% · {text}"
+                    self.voiceChanged.emit()
+                try:
+                    get_voice(show, lambda: self._stop)
+                except InterruptedError:
+                    pass
+                except Exception as e:
+                    self.failed.emit(f"The download for talking stopped: {e}. Try again later.")
+                self._voiceDownloading = False
+                self._voiceProgress = ""
+                self.voiceChanged.emit()
+            threading.Thread(target=work, daemon=True).start()
+
+        @pyqtSlot()
+        def listen(self):
+            """Record what you say, turn it into text, and hand it to the window."""
+            if self._listening or self._busy:
+                self._stopListening = True
+                return
+            if not have_voice():
+                self.failed.emit("To talk to me, I need a one-time download first (below).")
+                return
+            self._listening = "listening"
+            self._stopListening = False
+            self.voiceChanged.emit()
+
+            def work():
+                rundir = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+                fd, path = tempfile.mkstemp(prefix="fendaros-voice-", suffix=".wav", dir=rundir)
+                os.close(fd)
+                try:
+                    heard = record(path, self._set_level, lambda: self._stopListening)
+                    if not heard:
+                        self.failed.emit("I didn't hear anything. Check the microphone, then try again.")
+                        return
+                    self._listening = "understanding"
+                    self.voiceChanged.emit()
+                    text = transcribe(path)
+                    if text:
+                        self.heard.emit(text)
+                    else:
+                        self.failed.emit("Sorry, I couldn't make that out. Try again a little closer to the microphone.")
+                except Exception as e:
+                    self.failed.emit(f"Talking didn't work: {e}")
+                finally:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+                    self._listening = ""
+                    self.voiceChanged.emit()
+            threading.Thread(target=work, daemon=True).start()
 
         @pyqtSlot(str)
         def setModel(self, k):
@@ -850,7 +1103,10 @@ def run_window():
     def incoming():
         conn = server.nextPendingConnection()
         conn.waitForReadyRead(300)
-        backend.toggled.emit()
+        if b"talk" in bytes(conn.readAll()):
+            backend.talkRequested.emit()
+        else:
+            backend.toggled.emit()
         conn.disconnectFromServer()
     server.newConnection.connect(incoming)
     engine = QQmlApplicationEngine()
@@ -868,6 +1124,7 @@ def main(argv):
         for key in ("smart", "quick"):
             print(f"{key}: {'ready' if have_brain(key) else 'not downloaded'}  ({model_path(key)})")
         print(f"engine: {server_binary() or 'not downloaded'}; chosen: {chosen_model()}")
+        print(f"talking: {'ready' if have_voice() else 'not downloaded'}  ({voice_binary() or '-'}, {voice_model_path()})")
         return 0
     if "--checksums" in argv:       # for pinning in brain.conf
         tag, url, sha = find_runtime()
@@ -876,6 +1133,15 @@ def main(argv):
             print(f"  lookup: {problem}")
         for section in [x for x in brain_conf().sections() if x.startswith("model:")]:
             print(f"{section}: {expected_sha256(section) or 'unknown'}")
+        return 0
+    if "--voice-download" in argv:
+        get_voice(lambda f, t: print(f"\r{f * 100:5.1f}%  {t}", end="", flush=True), lambda: False)
+        print()
+        return 0
+    if "--transcribe" in argv:
+        began = time.monotonic()
+        print(transcribe(argv[argv.index("--transcribe") + 1]))
+        print(f"  ({time.monotonic() - began:.1f} s)", file=sys.stderr)
         return 0
     if "--download" in argv:
         get_brain(chosen_model(), lambda f, t: print(f"\r{f * 100:5.1f}%  {t}", end="", flush=True), lambda: False)
@@ -892,7 +1158,7 @@ def main(argv):
         finally:
             brain.server.stop()
         return 0
-    return run_window()
+    return run_window(talk="--talk" in argv)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Widgets
+GenericName=Weather, calendar and more
+Comment=Weather, calendar, what's playing, battery, screen time and a quick note, at a glance.
+Exec=/usr/local/bin/fendaros-widgets
+Icon=fendaros-widgets
+Categories=Utility;
+Keywords=widgets;weather;calendar;music;battery;note;forecast;
+X-KDE-Shortcuts=Meta+W
+StartupNotify=false

@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Automatic time zone: when you connect to a network, ask where you roughly
+are (from your internet address) and set the time zone, like a phone.
+
+    fendaros-timezone check [--force]   look it up now (run by NetworkManager)
+    fendaros-timezone on | off           automatic time zone on or off
+    fendaros-timezone status             what is set and where you were last seen
+
+The answer (city, rough position, time zone) is kept in
+/var/lib/fendaros/location.json for the widgets' weather. Nothing else is
+sent or kept. Setting: Automatic= in /etc/fendaros/timezone.conf (default on).
+"""
+import configparser
+import json
+import os
+import pwd
+import subprocess
+import sys
+import time
+import urllib.request
+
+DEFAULTS = "/usr/share/fendaros/timezone.conf"
+CONF = "/etc/fendaros/timezone.conf"
+CACHE = "/var/lib/fendaros/location.json"
+SERVICES = [  # (url, how to read it)
+    ("https://ipinfo.io/json", "ipinfo"),
+    ("https://ipapi.co/json/", "ipapi"),
+]
+
+
+def automatic():
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read([DEFAULTS, CONF])
+    return cp.get("timezone", "Automatic", fallback="yes").strip().lower() in ("yes", "true", "1", "on")
+
+
+def set_automatic(on):
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    with open(CONF, "w") as f:
+        f.write("# Written by fendaros-timezone\n[timezone]\nAutomatic = %s\n" % ("yes" if on else "no"))
+
+
+def current_zone():
+    try:
+        return os.path.realpath("/etc/localtime").split("/zoneinfo/", 1)[1]
+    except (OSError, IndexError):
+        return ""
+
+
+def lookup():
+    for url, kind in SERVICES:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "FendarOS-timezone/1.0", "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.load(r)
+        except (OSError, ValueError):
+            continue
+        if kind == "ipinfo":
+            lat, _, lon = (d.get("loc") or ",").partition(",")
+            out = {"city": d.get("city", ""), "region": d.get("region", ""), "country": d.get("country", ""),
+                   "timezone": d.get("timezone", ""), "lat": lat, "lon": lon}
+        else:
+            out = {"city": d.get("city", ""), "region": d.get("region", ""), "country": d.get("country_code", ""),
+                   "timezone": d.get("timezone", ""), "lat": d.get("latitude", ""), "lon": d.get("longitude", "")}
+        try:    # a rough position is enough for the weather
+            out["lat"], out["lon"] = round(float(out["lat"]), 2), round(float(out["lon"]), 2)
+        except (TypeError, ValueError):
+            out["lat"] = out["lon"] = None
+        if out["timezone"]:
+            out["source"] = url.split("/")[2]
+            return out
+    return None
+
+
+def tell_users(text):
+    for line in subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True).stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 3 or not parts[1].isdigit() or int(parts[1]) < 1000:
+            continue
+        uid = int(parts[1])
+        bus = f"/run/user/{uid}/bus"
+        if not os.path.exists(bus):
+            continue
+        user = pwd.getpwuid(uid).pw_name
+        subprocess.run(["runuser", "-u", user, "--", "env", f"DBUS_SESSION_BUS_ADDRESS=unix:path={bus}",
+                        "notify-send", "--app-name=Date & Time", "--icon=preferences-system-time", "Time zone changed", text],
+                       capture_output=True, timeout=10)
+
+
+def check(force=False):
+    if not automatic():
+        return 0
+    try:
+        if not force and time.time() - os.path.getmtime(CACHE) < 600:
+            return 0    # looked up in the last 10 minutes
+    except OSError:
+        pass
+    found = lookup()
+    if not found:
+        return 0        # offline or the services are down: keep what is set
+    found["when"] = int(time.time())
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    tmp = CACHE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(found, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, CACHE)
+    zone = found["timezone"]
+    if zone != current_zone() and os.path.exists(os.path.join("/usr/share/zoneinfo", zone)) and ".." not in zone:
+        try:
+            changed = subprocess.run(["timedatectl", "set-timezone", zone]).returncode == 0
+        except OSError:
+            changed = False
+        if changed:
+            place = ", ".join(x for x in (found.get("city"), found.get("country")) if x)
+            tell_users(f"Now {zone}{' (' + place + ')' if place else ''}.")
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "check":
+        return check("--force" in argv)
+    if cmd in ("on", "off"):
+        if os.geteuid() != 0:
+            return subprocess.run(["pkexec", "/usr/local/sbin/fendaros-timezone", cmd]).returncode
+        set_automatic(cmd == "on")
+        if cmd == "on":
+            check(force=True)
+        return 0
+    if cmd == "status":
+        info = {"automatic": automatic(), "timezone": current_zone()}
+        try:
+            with open(CACHE) as f:
+                info["last_seen"] = json.load(f)
+        except (OSError, ValueError):
+            pass
+        print(json.dumps(info, indent=2))
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

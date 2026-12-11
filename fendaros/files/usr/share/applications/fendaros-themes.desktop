@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Themes
+GenericName=Look, colours, wallpaper and sounds
+Comment=Light or dark, your colour, your wallpaper and your sounds
+Exec=/usr/local/bin/fendaros-themes
+Icon=fendaros-themes
+Categories=Settings;DesktopSettings;Qt;KDE;
+Keywords=theme;colour;color;accent;wallpaper;background;dark mode;light mode;sounds;notification sound;ringtone;appearance;personalise;personalize;
+StartupNotify=true

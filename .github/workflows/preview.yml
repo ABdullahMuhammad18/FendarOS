@@ -69,6 +69,14 @@ jobs:
             test -L /etc/systemd/system/graphical.target.wants/fendaros-boot-ok.service && grep -q "^handoff=true" /usr/share/sddm/themes/fendaros/theme.conf.user && test -x /etc/grub.d/05_fendaros_recovery   # hand-off, menu after a failed start
             test -L /etc/systemd/user/graphical-session.target.wants/fendaros-session-watch.service && grep -q "^fendarospowerscreenEnabled=true" /etc/xdg/kwinrc   # sign-out / shutdown / restart screen
             dpkg -s systemd-timesyncd >/dev/null && test -L /etc/systemd/system/sysinit.target.wants/systemd-timesyncd.service   # clock set from the internet
+            test -x /usr/local/sbin/fendaros-restore-point && test -f /etc/apt/apt.conf.d/80fendaros-restore-point && test -x /etc/grub.d/42_fendaros_undo && test -L /etc/systemd/system/graphical.target.wants/fendaros-restore-points.service   # restore points, Undo the last update
+            test -x /usr/local/sbin/fendaros-timezone && test -x /etc/NetworkManager/dispatcher.d/90-fendaros-timezone && test -f /usr/share/polkit-1/actions/org.fendaros.timezone.policy   # automatic time zone
+            test -x /usr/local/bin/fendaros-security && test -x /usr/local/sbin/fendaros-security-fix && test -f /usr/share/fendaros/security/main.qml && test -f /etc/firefox-esr/policies/policies.json   # Security Center
+            test -x /usr/local/bin/fendaros-timesup && test -f /usr/share/fendaros/screentime/TimesUp.qml   # app limits and Downtime
+            test -x /usr/local/bin/fendaros-widgets && grep -q "^X-KDE-Shortcuts=Meta+W" /usr/share/applications/fendaros-widgets.desktop && grep -q "^Overview=Meta+Tab," /etc/skel/.config/kglobalshortcutsrc   # widgets (Win+W)
+            test -x /usr/local/bin/fendaros-clipboard && grep -q "^X-KDE-Shortcuts=Meta+V" /usr/share/applications/fendaros-clipboard.desktop   # clipboard history (Win+V)
+            test -x /usr/local/bin/fendaros-themes && for w in Ocean Aurora Rose Ember Forest Graphite Dunes Orbit; do test -s /usr/share/wallpapers/FendarOS-$w/contents/images_dark/1920x1080.jpg; done && for t in marimba crystal retro tones; do test -d /usr/share/sounds/fendaros-$t/stereo; done   # Themes: wallpapers, sounds
+            grep -q "^\[voice\]" /usr/share/fendaros/assistant/brain.conf && grep -q "Meta+Shift+C" /usr/share/applications/fendaros-assistant.desktop   # talk to the Assistant
             grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source
             test -f /usr/share/sddm/themes/fendaros/UserPrompt.qml && grep -q "^Current=fendaros" /etc/sddm.conf.d/zz-fendaros.conf
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --reinstall plasma-desktop-data >/dev/null
@@ -93,9 +101,10 @@ jobs:
             set +x
             echo "install checks OK"
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-              xvfb xdotool imagemagick x11-utils dbus-x11 kwin-x11 libgl1-mesa-dri xauth pulseaudio python3-dbus python3-gi >/dev/null
+              xvfb xdotool imagemagick x11-utils dbus-x11 kwin-x11 libgl1-mesa-dri xauth pulseaudio python3-dbus python3-gi espeak-ng ffmpeg >/dev/null
             bash tests/preview.sh preview
             if grep -h "^FAIL" preview/power-screen.txt preview/boot-screens.txt preview/autologin.txt 2>/dev/null; then echo "::error::start-up / shutdown screen checks failed"; exit 1; fi
+            if grep -h "^FAIL" preview/themes.txt preview/voice.txt 2>/dev/null; then echo "::error::Themes or talking checks failed"; exit 1; fi
           '
       - name: Publish (public "preview" pre-release)
         if: always()

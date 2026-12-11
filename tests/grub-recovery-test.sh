@@ -42,5 +42,47 @@ FENDAROS_GRUBENV="$T/grubenv" FENDAROS_BOOT_STATE="$T/state" FENDAROS_BOOT_SHARE
     python3 fendaros/files/usr/local/sbin/fendaros-boot-screens boot-ok || fail "boot-ok failed"
 grub-editenv "$T/grubenv" list | grep -q fendaros_boot && fail "boot-ok did not clear the note"
 
+# "Undo the last update" boot entry: valid GRUB script, boots into the undo screen
+UNDO=fendaros/files/etc/grub.d/42_fendaros_undo
+mkdir -p "$T/boot"
+: > "$T/boot/vmlinuz-6.12.0-9-amd64"; : > "$T/boot/initrd.img-6.12.0-9-amd64"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/timeshift"; chmod +x "$T/bin/timeshift"
+cat > "$T/bin/grub-probe" <<'PROBE'
+#!/bin/sh
+for a in "$@"; do case "$a" in
+    --target=device) echo /dev/nvme0n1p2; exit 0 ;;
+    --target=fs) echo ext2; exit 0 ;;
+    --target=fs_uuid) echo 0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0; exit 0 ;;
+    --target=partmap) echo gpt; exit 0 ;;
+    --target=abstraction) exit 0 ;;
+    --target=compatibility_hint) echo hd0,gpt2; exit 0 ;;
+    --target=drive) echo "(hd0,gpt2)"; exit 0 ;;
+    --target=bios_hints|--target=efi_hints|--target=baremetal_hints|--target=arc_hints) echo "--hint=hd0,gpt2"; exit 0 ;;
+    --target=cryptodisk_uuid|--target=msdos_parttype|--target=gpt_parttype) exit 0 ;;
+esac; done
+exit 0
+PROBE
+chmod +x "$T/bin/grub-probe"
+# shellcheck disable=SC2016  # the $1 is for the little script being written
+printf '#!/bin/sh\necho "$1" | sed "s|^%s||"\n' "$T" > "$T/bin/grub-mkrelpath"; chmod +x "$T/bin/grub-mkrelpath"
+sed "s|/boot/|$T/boot/|g" "$UNDO" > "$T/42_undo"
+if PATH="$T/bin:$PATH" sh "$T/42_undo" > "$T/undo.cfg" 2> "$T/undo.err"; then
+    grep -q "systemd.unit=fendaros-undo.target" "$T/undo.cfg" || fail "undo entry does not start the undo screen"
+    grep -q -- "--id fendaros-undo" "$T/undo.cfg" || fail "undo entry has no id (grub-reboot needs it)"
+    grub-script-check "$T/undo.cfg" || fail "grub-script-check rejects the undo entry"
+else
+    fail "the undo entry script failed: $(cat "$T/undo.err")"
+fi
+
+# the apt hook counts updates and removals, not new installs
+python3 - <<'PY' || fail "apt hook counting"
+import importlib.machinery, importlib.util
+l = importlib.machinery.SourceFileLoader("rp", "fendaros/files/usr/local/sbin/fendaros-restore-point")
+s = importlib.util.spec_from_loader("rp", l); m = importlib.util.module_from_spec(s); l.exec_module(m)
+data = "VERSION 2\nAPT::Architecture=amd64\n\nfendaros 1.0.32 < 1.0.33 /x.deb\nnew - < 2.0 /y.deb\nold 1.0 > - **REMOVE**\n"
+assert m.planned_changes(data) == 2, m.planned_changes(data)
+assert m.planned_changes("VERSION 2\na=b\n\nnew - < 2.0 /y.deb\n") == 0
+PY
+
 if (( fails )); then exit 1; fi
-echo "Boot menu after an unfinished start: OK"
+echo "Boot menu after an unfinished start, Undo the last update, apt hook: OK"

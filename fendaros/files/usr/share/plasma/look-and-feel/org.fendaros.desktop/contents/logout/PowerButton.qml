@@ -25,7 +25,7 @@ T.AbstractButton {
         height: width
         radius: width / 2
         color: button.primary
-               ? (button.down ? "#6d28d9" : (button.hovered ? "#9d74fb" : "#8b5cf6"))
+               ? (button.down ? Qt.darker(Kirigami.Theme.highlightColor, 1.25) : (button.hovered ? Qt.lighter(Kirigami.Theme.highlightColor, 1.15) : Kirigami.Theme.highlightColor))
                : Qt.rgba(1, 1, 1, button.down ? 0.3 : (button.hovered || button.activeFocus ? 0.22 : 0.12))
         border.width: button.activeFocus ? 2 : 1
         border.color: button.activeFocus ? "white" : Qt.rgba(1, 1, 1, button.primary ? 0.35 : 0.2)

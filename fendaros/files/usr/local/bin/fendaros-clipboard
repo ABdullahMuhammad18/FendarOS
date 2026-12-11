@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""FendarOS clipboard history (Win+V): the last things you copied, in a glass
+panel above the dock. Click one (or press Enter) to put it back on the
+clipboard, then press Ctrl+V where you want it. Pin the ones you use often:
+pinned items stay at the top, even after "Clear all".
+
+The history itself is kept by Plasma's clipboard (Klipper, the clipboard icon
+in the tray); this is only a nicer way to reach it. Passwords copied from a
+password manager are not kept by Klipper. Pins are kept in
+~/.local/share/fendaros/clipboard-pins.json, on this PC only.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+
+QML = "/usr/share/fendaros/clipboard/main.qml"
+PINS = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+                    "fendaros", "clipboard-pins.json")
+KLIPPER = ["busctl", "--user", "--json=short", "call", "org.kde.klipper", "/klipper", "org.kde.klipper.klipper"]
+MAX_PINS = 25
+
+
+def klipper(method, *args):
+    """Call Plasma's clipboard; None if it is not running."""
+    try:
+        r = subprocess.run(KLIPPER + [method, *args], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    try:
+        return json.loads(r.stdout or "{}").get("data")
+    except ValueError:
+        return []
+
+
+def history():
+    data = klipper("getClipboardHistoryMenu")
+    if data is None:
+        return None
+    items = data[0] if data and isinstance(data[0], list) else []
+    seen, out = set(), []
+    for text in items:
+        if text and text not in seen:
+            seen.add(text)
+            out.append(text)
+    return out
+
+
+def load_pins():
+    try:
+        with open(PINS, encoding="utf-8") as f:
+            pins = json.load(f)
+        return [p for p in pins if isinstance(p, str)][:MAX_PINS]
+    except (OSError, ValueError):
+        return []
+
+
+def save_pins(pins):
+    os.makedirs(os.path.dirname(PINS), exist_ok=True)
+    with open(PINS + ".new", "w", encoding="utf-8") as f:
+        json.dump(pins[:MAX_PINS], f)
+    os.chmod(PINS + ".new", 0o600)
+    os.replace(PINS + ".new", PINS)
+
+
+def kind_of(text):
+    t = text.strip()
+    if t.startswith(("http://", "https://", "www.")) and " " not in t:
+        return "link"
+    if t.startswith("#") and len(t) in (4, 7, 9) and all(c in "0123456789abcdefABCDEF" for c in t[1:]):
+        return "colour"
+    if "\n" in t and any(s in t for s in ("{", "}", ";", "def ", "=>", "</")):
+        return "code"
+    return "text"
+
+
+def run_window(preview=False):
+    from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+    from PyQt6.QtGui import QGuiApplication, QIcon
+    from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+    from PyQt6.QtQml import QQmlApplicationEngine
+    from PyQt6.QtQuick import QQuickWindow
+
+    key = f"fendaros-clipboard-{os.getuid()}"
+    if not preview:
+        sock = QLocalSocket()
+        sock.connectToServer(key)
+        if sock.waitForConnected(300):      # already running: show/hide it
+            sock.write(b"toggle")
+            sock.waitForBytesWritten(300)
+            return 0
+
+    class Backend(QObject):
+        changed = pyqtSignal()
+        toggled = pyqtSignal()
+
+        def __init__(self):
+            super().__init__()
+            self._items = []
+            self._running = True
+            self.refresh()
+
+        @pyqtProperty("QVariantList", notify=changed)
+        def items(self):
+            return self._items
+
+        @pyqtProperty(bool, notify=changed)
+        def running(self):
+            return self._running
+
+        @pyqtSlot()
+        def refresh(self):
+            if preview:
+                hist = ["https://fendaros.online", "Meeting moved to 4:30 pm — same room",
+                        "sudo apt update && sudo apt full-upgrade", "#8b5cf6",
+                        "def hello():\n    print('Hello from FendarOS')\n", "Abdullah Muhammad"]
+            else:
+                hist = history()
+            self._running = hist is not None
+            pins = load_pins()
+            rows = [{"text": p, "pinned": True, "kind": kind_of(p)} for p in pins]
+            rows += [{"text": h, "pinned": False, "kind": kind_of(h)} for h in (hist or []) if h not in pins]
+            if rows != self._items:
+                self._items = rows
+                self.changed.emit()
+            elif preview:
+                self.changed.emit()
+
+        @pyqtSlot(str)
+        def use(self, text):
+            if not preview:
+                klipper("setClipboardContents", "s", text)
+
+        @pyqtSlot(str, bool)
+        def pin(self, text, on):
+            pins = [p for p in load_pins() if p != text]
+            if on:
+                pins.insert(0, text)
+            save_pins(pins)
+            self.refresh()
+
+        @pyqtSlot()
+        def clearAll(self):
+            if not preview:
+                klipper("clearClipboardHistory")
+            self.refresh()
+
+        @pyqtSlot()
+        def emoji(self):
+            subprocess.Popen(["plasma-emojier"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+
+        @pyqtSlot()
+        def settings(self):
+            subprocess.Popen(["systemsettings", "kcm_clipboard"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    QQuickWindow.setDefaultAlphaBuffer(True)
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+    app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("fendaros-clipboard")
+    app.setApplicationDisplayName("Clipboard")
+    app.setDesktopFileName("fendaros-clipboard")
+    app.setWindowIcon(QIcon.fromTheme("edit-paste"))
+    app.setQuitOnLastWindowClosed(False)
+    backend = Backend()
+    if not preview:
+        server = QLocalServer()
+        QLocalServer.removeServer(key)
+        server.listen(key)
+
+        def incoming():
+            conn = server.nextPendingConnection()
+            conn.waitForReadyRead(300)
+            backend.toggled.emit()
+            conn.disconnectFromServer()
+        server.newConnection.connect(incoming)
+    engine = QQmlApplicationEngine()
+    engine.setInitialProperties({"backend": backend})
+    engine.load(QUrl.fromLocalFile(QML))
+    if not engine.rootObjects():
+        return 1
+    wake = QTimer()                 # let Python see SIGTERM
+    wake.start(500)
+    wake.timeout.connect(lambda: None)
+    signal.signal(signal.SIGTERM, lambda *_: app.exit(0))
+    return app.exec()
+
+
+def main(argv):
+    if "--print" in argv:
+        h = history()
+        print(json.dumps({"running": h is not None, "pins": load_pins(), "history": h or []}, indent=1))
+        return 0
+    return run_window(preview="--preview" in argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

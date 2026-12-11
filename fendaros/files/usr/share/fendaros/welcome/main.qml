@@ -25,7 +25,7 @@ Kirigami.ApplicationWindow {
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
     pageStack.initialPage: mainPage
 
-    readonly property color accent: "#8b5cf6"
+    readonly property color accent: Kirigami.Theme.highlightColor
     readonly property var pages: [
         { key: "welcome", title: "Welcome", icon: "go-home" },
         { key: "picture", title: "You", icon: "user-identity" },

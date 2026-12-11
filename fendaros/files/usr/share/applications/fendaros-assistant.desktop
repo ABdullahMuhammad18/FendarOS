@@ -6,6 +6,13 @@ Comment=Ask anything, or tell your PC what to do. Runs on this PC, works offline
 Exec=/usr/local/bin/fendaros-assistant
 Icon=fendaros-assistant
 Categories=Utility;
-Keywords=AI;assistant;siri;copilot;chat;ask;help;
+Keywords=AI;assistant;siri;copilot;chat;ask;help;voice;talk;speak;dictation;
 X-KDE-Shortcuts=Meta+C
 StartupNotify=false
+Actions=talk;
+
+[Desktop Action talk]
+Name=Talk to the Assistant
+Exec=/usr/local/bin/fendaros-assistant --talk
+Icon=audio-input-microphone
+X-KDE-Shortcuts=Meta+Shift+C

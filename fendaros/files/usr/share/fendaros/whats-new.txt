@@ -1,5 +1,13 @@
 # What's new in the newest FendarOS update: shown in Welcome → What's new.
 # One change per line: icon | title | text
+fendaros-security | Security Center | One place that shows how safe your PC is (firewall, updates, firmware, encryption, screen lock, backups and more) with a button to fix anything that isn't on. FendarOS is also harder to attack now: tighter kernel settings, and Firefox with tracking protection and HTTPS-only browsing.
+edit-undo | Undo an update | Before each update, FendarOS keeps a restore point of the system (your files are never touched; the last 3 are kept). If an update causes trouble, use Undo the last update in the Security Center, or pick it in the boot menu.
+fendaros-themes | Themes | Seven colours for the whole system (Violet, Ocean, Aurora, Rose, Ember, Forest, Graphite), each with its own wallpaper, plus Dunes and Orbit. Pick a sound theme (FendarOS, Marimba, Crystal, Retro) and your own notification sound.
+fendaros-widgets | Widgets (Win+W) | Weather for where you are, a calendar, what's playing, battery, storage, today's screen time and a quick note, at a glance. Choose which ones show with the pencil.
+edit-paste | Clipboard history (Win+V) | The last things you copied, ready to copy again. Search them, and pin the ones you use often.
+audio-input-microphone | Talk to the Assistant | Press Win+Shift+C (or the microphone in the Assistant) and say what you want. Speech is understood on this PC, offline, after a one-time download.
+fendaros-screentime | App limits and Downtime | In Screen Time → Limits, choose how long you want to use an app each day, and set quiet hours when only the apps you allow can be used.
+preferences-system-time | Automatic time zone | Travel and the clock follows: FendarOS sets the time zone from where your internet connection is. Switch it off in the Security Center.
 preferences-system-time | Clock always right | FendarOS now sets the time from the internet and keeps the PC's hardware clock in universal time, so updates are never refused because the clock is wrong.
 system-reboot | New start-up and shutdown screens | Your PC maker's logo from the firmware, then FendarOS with a thin moving line, and the login screen fades in from it. Shutting down, restarting and signing out now show a calm full screen, and if an app still has unsaved work FendarOS tells you which one, with Go back or Force shutdown.
 system-run | Recovery menu after a failed start | If FendarOS didn't finish starting last time (a power cut, for example), the boot menu appears for 10 seconds so you can pick recovery mode. Press Esc on the start-up screen to see details.

@@ -8,6 +8,7 @@ Needs: python3-pil, python3-numpy, librsvg2-bin (rsvg-convert), the Inter and
 Montserrat fonts, and grub-common (grub-mkfont) for the boot-menu fonts.
 Usage: python3 art/generate.py            (writes into fendaros/files/... etc.)
        python3 art/generate.py boot       (only the start-up and shutdown screens)
+       python3 art/generate.py wallpapers (only the extra wallpapers and colour-theme wallpapers)
 """
 import math
 import os
@@ -103,16 +104,38 @@ def to_image(arr):
 
 
 # ----------------------------------------------------------------- backgrounds
-def silk_lines(img, u, v, dark, seed):
+# Colour themes: the same silk scene in other colours (the default is violet).
+#   night/day: top and bottom of the sky; glows: three soft lights; silk: the
+#   light curves on the dark and on the light picture.
+PALETTES = {
+    "Violet": dict(night=(NIGHT_TOP, NIGHT_BOTTOM), day=("#F6F4FF", "#E3DCFF"),
+                   glows=("#7C4DFF", "#6D3DF5", "#3B2A8C"), silk=("#A88BFF", "#7C4DFF")),
+    "Ocean": dict(night=("#030812", "#0A1B33"), day=("#F2F8FF", "#D3E6FF"),
+                  glows=("#2563EB", "#0EA5E9", "#1E3A8A"), silk=("#7DD3FC", "#0369A1")),
+    "Aurora": dict(night=("#02090C", "#0A1A2C"), day=("#F0FBF9", "#D9F1EE"),
+                   glows=("#14B8A6", "#7C3AED", "#15803D"), silk=("#5EEAD4", "#0F766E")),
+    "Rose": dict(night=("#0E050A", "#2A0B1D"), day=("#FFF5F9", "#FFDCEB"),
+                 glows=("#DB2777", "#F472B6", "#831843"), silk=("#F9A8D4", "#BE185D")),
+    "Ember": dict(night=("#0E0704", "#2A1206"), day=("#FFF8F1", "#FFE4C7"),
+                  glows=("#EA580C", "#F59E0B", "#7C2D12"), silk=("#FDBA74", "#C2410C")),
+    "Forest": dict(night=("#030B07", "#0A2117"), day=("#F3FBF6", "#D6F1E1"),
+                   glows=("#16A34A", "#10B981", "#14532D"), silk=("#86EFAC", "#047857")),
+    "Graphite": dict(night=("#060709", "#17191E"), day=("#F7F8FA", "#E1E4EA"),
+                     glows=("#64748B", "#94A3B8", "#334155"), silk=("#CBD5E1", "#475569")),
+}
+
+
+def silk_lines(img, u, v, dark, seed, pal=None):
     """Thin luminous curves, like light caught on silk (as in the brand sheet)."""
     rng = np.random.default_rng(seed)
+    pal = pal or PALETTES["Violet"]
     curves = [  # (base y, amplitude, frequency, phase, thickness, brightness, x fade centre)
         (0.10, 0.20, 0.55, 0.3, 0.0030, 0.95, 0.18),
         (0.16, 0.18, 0.60, 0.6, 0.0016, 0.55, 0.22),
         (0.88, -0.22, 0.50, 2.1, 0.0036, 1.30, 0.75),
         (0.92, -0.20, 0.55, 2.4, 0.0020, 0.75, 0.80),
     ]
-    col = hexrgb("#A88BFF") if dark else hexrgb("#7C4DFF")
+    col = hexrgb(pal["silk"][0]) if dark else hexrgb(pal["silk"][1])
     for (yb, amp, fr, ph, th, br, xc) in curves:
         ph += rng.uniform(-0.05, 0.05)
         y = yb + amp * np.sin(2 * math.pi * (u * fr) + ph) * (1 - u if yb < 0.5 else u)
@@ -127,17 +150,16 @@ def silk_lines(img, u, v, dark, seed):
     return img
 
 
-def wallpaper(w, h, dark=True, seed=7):
+def wallpaper(w, h, dark=True, seed=7, pal=None):
     """Night violet (or day lavender): soft glows and two bands of silk light."""
+    pal = pal or PALETTES["Violet"]
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
     u, v = x / w, y / h
-    if dark:
-        top, bot = hexrgb(NIGHT_TOP), hexrgb(NIGHT_BOTTOM)
-    else:
-        top, bot = hexrgb("#F6F4FF"), hexrgb("#E3DCFF")
+    top, bot = (hexrgb(c) for c in (pal["night"] if dark else pal["day"]))
     img = top[None, None, :] * (1 - v[..., None]) + bot[None, None, :] * v[..., None]
-    glows = [(0.62, 0.02, 0.30, "#7C4DFF", 0.55), (0.98, 0.78, 0.35, "#6D3DF5", 0.45), (0.10, 0.65, 0.30, "#3B2A8C", 0.35)]
+    g1, g2, g3 = pal["glows"]
+    glows = [(0.62, 0.02, 0.30, g1, 0.55), (0.98, 0.78, 0.35, g2, 0.45), (0.10, 0.65, 0.30, g3, 0.35)]
     for gx, gy, r, c, s in glows:
         g = np.exp(-(((u - gx) * w / h) ** 2 + (v - gy) ** 2) / (2 * r ** 2))
         cc = hexrgb(c)
@@ -145,7 +167,7 @@ def wallpaper(w, h, dark=True, seed=7):
             img = img + cc[None, None, :] * (g * s * 0.55)[..., None]
         else:
             img = img * (1 - (g * s * 0.35)[..., None]) + cc[None, None, :] * (g * s * 0.35)[..., None]
-    img = silk_lines(img, u, v, dark, seed)
+    img = silk_lines(img, u, v, dark, seed, pal)
     if dark:
         vig = 1 - 0.30 * ((u - 0.5) ** 2 + (v - 0.5) ** 2) * 1.6
         img = img * vig[..., None]
@@ -193,6 +215,120 @@ def boot_background(w, h, seed=3):
         mist = np.exp(-((v - base) ** 2) / (2 * 0.025 ** 2)) * 0.10
         img = img + hexrgb("#3A2B78")[None, None, :] * mist[..., None]
     return to_image(grain(img, rng, 1.0))
+
+
+def dunes(w, h, dark=True, seed=17):
+    """Soft rolling dunes under a low sun (day) or a violet dusk with a moon (night)."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = x / w, y / h
+    if dark:
+        sky = ("#0B0820", "#3A1C5C", "#C2547A")       # top, middle, horizon
+        sun, sun_c, haze = (0.70, 0.40), "#FFE3F0", "#F472B6"
+        layers = [("#5B2A6E", "#2E1640"), ("#3E1D57", "#1C0F30"), ("#28133F", "#110922"), ("#170B27", "#07040E")]
+    else:
+        sky = ("#BFD6FF", "#F7D9E8", "#FFE3C2")
+        sun, sun_c, haze = (0.70, 0.42), "#FFF6E0", "#FFB38A"
+        layers = [("#F3C6B5", "#E9A99A"), ("#E7A693", "#D4877A"), ("#D08672", "#B5665D"), ("#A85A52", "#7E3F40")]
+    t = np.clip(v / 0.62, 0, 1)[..., None]
+    a, b, c = (hexrgb(k) for k in sky)
+    img = np.where(t < 0.6, a * (1 - t / 0.6) + b * (t / 0.6), b * (1 - (t - 0.6) / 0.4) + c * ((t - 0.6) / 0.4))
+    d2 = ((u - sun[0]) * w / h) ** 2 + (v - sun[1]) ** 2
+    img = img + hexrgb(haze)[None, None, :] * (np.exp(-d2 / (2 * 0.16 ** 2)) * (0.30 if dark else 0.22))[..., None]
+    disc = np.clip((0.055 - np.sqrt(d2)) / 0.004, 0, 1)
+    img = img * (1 - disc[..., None]) + hexrgb(sun_c)[None, None, :] * disc[..., None]
+    if dark:   # a few stars
+        stars = (rng.random((h, w)) > 0.99965) * rng.uniform(0.3, 1.0, (h, w)) * (v < 0.5)
+        img = img + (stars * 0.8)[..., None]
+    bases = (0.60, 0.70, 0.80, 0.92)
+    heights = (0.07, 0.09, 0.11, 0.13)
+    xs = u[0]
+    for i, ((ct, cb), base, hgt) in enumerate(zip(layers, bases, heights)):
+        lr = np.random.default_rng(seed + 31 * i)
+        r = np.zeros_like(xs)
+        for f, a in ((0.6, 1.0), (1.3, 0.45), (2.7, 0.18)):      # long smooth swells
+            r += a * np.sin(2 * math.pi * (f * xs + lr.uniform(0, 1)))
+        r = (r - r.min()) / (r.max() - r.min())
+        slope = np.gradient(r) * w / 3.0
+        crest = base - hgt * r
+        below = (v - crest[None, :]) * h
+        inside = below >= 0
+        tt = np.clip(below / (0.25 * h), 0, 1) ** 0.7
+        side = 0.5 + 0.5 * np.tanh(slope)[None, :]                 # the side facing the sun is lighter
+        col = hexrgb(ct)[None, None, :] * (1 - tt[..., None]) + hexrgb(cb)[None, None, :] * tt[..., None]
+        col = col * (0.9 + 0.16 * side)[..., None]
+        rim = np.exp(-(below ** 2) / 6.0) * (0.30 if dark else 0.20)
+        col = col + hexrgb(haze)[None, None, :] * rim[..., None]
+        img = np.where(inside[..., None], col, img)
+    return to_image(grain(img, rng, 1.0))
+
+
+def orbit(w, h, dark=True, seed=23):
+    """A glowing planet rising at the corner, with thin orbit rings around it."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = x / w, y / h
+    if dark:
+        top, bot = hexrgb("#04050E"), hexrgb("#0C0A22")
+        ring_c, glow_c, p0, p1 = hexrgb("#9DB4FF"), hexrgb("#6D5BFF"), hexrgb("#2A1F6E"), hexrgb("#8F7CFF")
+    else:
+        top, bot = hexrgb("#F4F6FF"), hexrgb("#DFE2FA")
+        ring_c, glow_c, p0, p1 = hexrgb("#6E7FD9"), hexrgb("#B4A9FF"), hexrgb("#7F74E8"), hexrgb("#ECE9FF")
+    img = top[None, None, :] * (1 - v[..., None]) + bot[None, None, :] * v[..., None]
+    cx, cy, R = 0.80, 1.18, 0.62                     # planet centre (in height units) and radius
+    px, py = u * w / h, v
+    dx, dy = px - cx * w / h, py - cy
+    dist = np.sqrt(dx ** 2 + dy ** 2)
+    # glow around the planet
+    img = img + glow_c[None, None, :] * (np.exp(-np.maximum(dist - R, 0) / 0.10) * (0.45 if dark else 0.16))[..., None]
+    # thin tilted rings (ellipses)
+    ang = -0.32
+    ex = dx * math.cos(ang) - dy * math.sin(ang)
+    ey = dx * math.sin(ang) + dy * math.cos(ang)
+    for k, (rr, th, br) in enumerate(((0.92, 0.0016, 0.9), (1.10, 0.0011, 0.55), (1.34, 0.0019, 0.75),
+                                      (1.62, 0.0010, 0.4), (1.95, 0.0014, 0.35))):
+        e = np.sqrt((ex / rr) ** 2 + (ey / (rr * 0.42)) ** 2)
+        line = np.exp(-((e - 1) ** 2) / (2 * (th / 0.42) ** 2))
+        front = (ey > 0) | (dist > R)                 # hidden behind the planet
+        a = (line * br * front)[..., None]
+        img = img + ring_c[None, None, :] * a * (0.9 if dark else 0.6) if dark else img * (1 - a * 0.5) + ring_c[None, None, :] * a * 0.5
+    # the planet: lit from the top left
+    inside = dist <= R
+    lx, ly = -0.55, -0.83
+    nz = np.sqrt(np.clip(1 - (dist / R) ** 2, 0, 1))
+    lit = np.clip((dx / R) * lx + (dy / R) * ly + nz * 0.25, 0, 1) ** 1.4
+    planet = p0[None, None, :] * (1 - lit[..., None]) + p1[None, None, :] * lit[..., None]
+    edge = np.clip((R - dist) / 0.003, 0, 1)[..., None]
+    img = np.where(inside[..., None], img * (1 - edge) + planet * edge, img)
+    if dark:
+        stars = (rng.random((h, w)) > 0.9996) * rng.uniform(0.25, 1.0, (h, w)) * (dist > R + 0.05)
+        img = img + (stars * 0.85)[..., None]
+    return to_image(grain(img, rng, 1.0))
+
+
+def wallpapers_extra():
+    """More wallpapers: each colour theme's own (Ocean, Rose…), plus Dunes and Orbit.
+    Each is a Plasma wallpaper package with a light and a dark picture."""
+    names = {"Ocean": "FendarOS Ocean", "Aurora": "FendarOS Aurora", "Rose": "FendarOS Rose", "Ember": "FendarOS Ember",
+             "Forest": "FendarOS Forest", "Graphite": "FendarOS Graphite", "Dunes": "Dunes", "Orbit": "Orbit"}
+    for key, title in names.items():
+        if key == "Dunes":
+            dark, light = dunes(3840, 2160, True), dunes(3840, 2160, False)
+        elif key == "Orbit":
+            dark, light = orbit(3840, 2160, True), orbit(3840, 2160, False)
+        else:
+            dark = wallpaper(3840, 2160, dark=True, pal=PALETTES[key])
+            light = wallpaper(3840, 2160, dark=False, pal=PALETTES[key])
+        wp = os.path.join(FILES, f"usr/share/wallpapers/FendarOS-{key}")
+        for (W, H) in ((3840, 2160), (1920, 1080)):
+            dark.resize((W, H), Image.LANCZOS).save(out(wp, f"contents/images_dark/{W}x{H}.jpg"), quality=90)
+            light.resize((W, H), Image.LANCZOS).save(out(wp, f"contents/images/{W}x{H}.jpg"), quality=90)
+        dark.resize((400, 225), Image.LANCZOS).save(out(wp, "contents/screenshot.jpg"), quality=88)
+        with open(out(wp, "metadata.json"), "w") as f:
+            f.write('{\n    "KPlugin": {\n        "Authors": [{"Name": "FendarOS"}],\n'
+                    f'        "Id": "FendarOS-{key}",\n        "License": "CC-BY-SA-4.0",\n'
+                    f'        "Name": "{title}"\n    }}\n}}\n')
+        print(f"  wallpaper {title}")
 
 
 # ----------------------------------------------------------------- lettering
@@ -491,6 +627,9 @@ def main():
 if __name__ == "__main__":
     if sys.argv[1:] == ["boot"]:     # only the start-up and shutdown screens
         boot_screens()
+    elif sys.argv[1:] == ["wallpapers"]:     # only the extra wallpapers
+        wallpapers_extra()
     else:
         main()
         boot_screens()
+        wallpapers_extra()

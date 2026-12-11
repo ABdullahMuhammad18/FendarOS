@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""FendarOS Themes: choose the look (light, dark or automatic), a colour theme
+(the accent colour, with a wallpaper to match), the wallpaper, and the sounds
+(a sound theme, and the notification tone on its own).
+
+  fendaros-themes               the window
+  fendaros-themes --print       what is chosen now, as JSON
+  fendaros-themes --sounds THEME [TONE]   set the sounds (THEME: fendaros,
+                                fendaros-marimba, fendaros-crystal, fendaros-retro
+                                or off; TONE: glass, chime, … or "" for the theme's own)
+
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+import configparser
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+QML = "/usr/share/fendaros/themes/main.qml"
+HOME = os.path.expanduser("~")
+CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+THEMECONF = os.path.join(CONF, "fendaros", "theme.conf")
+SOUNDS_DIR = "/usr/share/sounds"
+CUSTOM = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share"), "sounds", "fendaros-custom")
+TONES = os.path.join(SOUNDS_DIR, "fendaros-tones", "stereo")
+WALLPAPERS = "/usr/share/wallpapers"
+
+ACCENTS = [  # key, name, colour, matching wallpaper
+    ("violet", "Violet", "#8b5cf6", "FendarOS"),
+    ("ocean", "Ocean", "#2563eb", "FendarOS-Ocean"),
+    ("aurora", "Aurora", "#0d9488", "FendarOS-Aurora"),
+    ("rose", "Rose", "#db2777", "FendarOS-Rose"),
+    ("ember", "Ember", "#ea580c", "FendarOS-Ember"),
+    ("forest", "Forest", "#16a34a", "FendarOS-Forest"),
+    ("graphite", "Graphite", "#475569", "FendarOS-Graphite"),
+]
+SOUND_THEMES = [
+    ("fendaros", "FendarOS", "Soft glass and chimes"),
+    ("fendaros-marimba", "Marimba", "Warm and wooden"),
+    ("fendaros-crystal", "Crystal", "Bright and sparkling"),
+    ("fendaros-retro", "Retro", "Gentle game blips"),
+    ("ocean", "Ocean", "KDE's own"),
+    ("off", "Off", "No sounds"),
+]
+TONE_NAMES = {"glass": "Glass", "chime": "Chime", "marimba": "Marimba", "crystal": "Crystal",
+              "retro": "Retro", "bubble": "Bubble", "drop": "Drop", "pulse": "Pulse"}
+MESSAGE_SOUNDS = ("message-new-instant", "message-new-email", "message", "dialog-information")
+KW = shutil.which("kwriteconfig6") or "kwriteconfig6"
+KR = shutil.which("kreadconfig6") or "kreadconfig6"
+
+
+def run(*cmd, timeout=60):
+    try:
+        return subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def read_conf(key, default=""):
+    try:
+        with open(THEMECONF, encoding="utf-8") as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                if k == key:
+                    default = v
+    except OSError:
+        pass
+    return default
+
+
+def write_conf(key, value):
+    lines = []
+    try:
+        with open(THEMECONF, encoding="utf-8") as f:
+            lines = [ln for ln in f.read().splitlines() if not ln.startswith(key + "=")]
+    except OSError:
+        pass
+    lines.append(f"{key}={value}")
+    os.makedirs(os.path.dirname(THEMECONF), exist_ok=True)
+    with open(THEMECONF + ".new", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(THEMECONF + ".new", THEMECONF)
+
+
+def kdeglobal(group, key, default=""):
+    r = run(KR, "--file", "kdeglobals", "--group", group, "--key", key, "--default", default, timeout=5)
+    return r.stdout.strip() if r and r.returncode == 0 else default
+
+
+# ------------------------------------------------------------ look
+def look():
+    r = run("fendaros-auto-theme", "status", timeout=10)
+    mode = r.stdout.strip() if r else "auto"
+    scheme = kdeglobal("General", "ColorScheme", "")
+    current = "light" if scheme.endswith("Light") else "dark"
+    return "auto" if mode == "auto" else current
+
+
+def set_look(choice):
+    run("fendaros-auto-theme", choice if choice in ("light", "dark") else "auto", timeout=120)
+
+
+# ------------------------------------------------------------ wallpapers
+def wallpapers():
+    out = []
+    for d in sorted(glob.glob(os.path.join(WALLPAPERS, "*", "metadata.json"))):
+        pkg = os.path.dirname(d)
+        try:
+            with open(d, encoding="utf-8") as f:
+                name = json.load(f).get("KPlugin", {}).get("Name") or os.path.basename(pkg)
+        except (OSError, ValueError):
+            name = os.path.basename(pkg)
+        shot = os.path.join(pkg, "contents", "screenshot.jpg")
+        if not os.path.exists(shot):
+            pics = sorted(glob.glob(os.path.join(pkg, "contents", "images", "*")))
+            shot = pics[0] if pics else ""
+        if shot:
+            out.append({"id": os.path.basename(pkg), "name": name, "path": pkg, "preview": "file://" + shot})
+    # FendarOS's own first
+    out.sort(key=lambda w: (w["id"] != "FendarOS", not w["name"].startswith("FendarOS"), w["name"]))
+    return out
+
+
+def current_wallpaper():
+    """The wallpaper chosen here; before that, the colour theme's own."""
+    return read_conf("wallpaper", "") or os.path.join(WALLPAPERS, dict((a[0], a[3]) for a in ACCENTS)[accent()])
+
+
+def set_wallpaper(path):
+    """Desktop and lock screen. path: a wallpaper package folder or a picture."""
+    if not path:
+        return
+    run("plasma-apply-wallpaperimage", path, timeout=30)
+    url = path if path.startswith("file://") else "file://" + path
+    run(KW, "--file", "kscreenlockerrc", "--group", "Greeter", "--key", "WallpaperPlugin", "org.kde.image")
+    run(KW, "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.image",
+        "--group", "General", "--key", "Image", url)
+    run(KW, "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.image",
+        "--group", "General", "--key", "PreviewImage", url)
+    write_conf("wallpaper", path)
+
+
+# ------------------------------------------------------------ colours
+def accent():
+    a = read_conf("accent", "violet")
+    return a if a in [x[0] for x in ACCENTS] else "violet"
+
+
+def set_accent(key, match_wallpaper=True):
+    run("fendaros-apply-theme", "--accent", key, timeout=180)
+    if match_wallpaper:
+        pkg = os.path.join(WALLPAPERS, dict((a[0], a[3]) for a in ACCENTS)[key])
+        if os.path.isdir(pkg):
+            set_wallpaper(pkg)
+
+
+# ------------------------------------------------------------ sounds
+def sounds():
+    if kdeglobal("Sounds", "Enable", "true").lower() == "false":
+        return {"theme": "off", "tone": read_conf("tone", "")}
+    theme = kdeglobal("Sounds", "Theme", "fendaros")
+    if theme == "fendaros-custom":
+        theme = read_conf("sounds", "fendaros")
+    return {"theme": theme, "tone": read_conf("tone", "")}
+
+
+def set_sounds(theme, tone=""):
+    """A sound theme, and optionally a notification tone of its own: then a small
+    theme of this account's (fendaros-custom) with just that tone, which takes
+    everything else from the chosen theme."""
+    if theme == "off":
+        run(KW, "--file", "kdeglobals", "--group", "Sounds", "--key", "Enable", "--type", "bool", "false")
+        write_conf("tone", tone)
+        return
+    if not os.path.isdir(os.path.join(SOUNDS_DIR, theme)):
+        theme = "fendaros"
+    write_conf("sounds", theme)
+    write_conf("tone", tone)
+    use = theme
+    tone_file = os.path.join(TONES, tone + ".oga") if tone else ""
+    if tone_file and os.path.exists(tone_file):
+        stereo = os.path.join(CUSTOM, "stereo")
+        shutil.rmtree(CUSTOM, ignore_errors=True)
+        os.makedirs(stereo)
+        for name in MESSAGE_SOUNDS:
+            os.symlink(tone_file, os.path.join(stereo, name + ".oga"))
+        with open(os.path.join(CUSTOM, "index.theme"), "w", encoding="utf-8") as f:
+            f.write(f"[Sound Theme]\nName=FendarOS (your notification tone)\nInherits={theme},fendaros,ocean,freedesktop\n"
+                    "Hidden=true\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n")
+        use = "fendaros-custom"
+    run(KW, "--file", "kdeglobals", "--group", "Sounds", "--key", "Theme", use)
+    run(KW, "--file", "kdeglobals", "--group", "Sounds", "--key", "Enable", "--type", "bool", "true")
+    run("dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange",
+        "int32:0", "int32:0", timeout=5)
+
+
+def sound_file(theme, name):
+    """The file a theme plays for a sound name (following Inherits)."""
+    seen = set()
+    todo = [theme]
+    while todo:
+        t = todo.pop(0)
+        if t in seen:
+            continue
+        seen.add(t)
+        base = os.path.join(SOUNDS_DIR, t)
+        for sub in ("stereo", ""):
+            for ext in (".oga", ".ogg", ".wav"):
+                p = os.path.join(base, sub, name + ext)
+                if os.path.exists(p):
+                    return p
+        cp = configparser.ConfigParser(interpolation=None)
+        try:
+            cp.read(os.path.join(base, "index.theme"), encoding="utf-8")
+            todo += [x.strip() for x in cp.get("Sound Theme", "Inherits", fallback="").split(",") if x.strip()]
+        except configparser.Error:
+            pass
+    return ""
+
+
+def play(path):
+    if path and os.path.exists(path):
+        for player in (["pw-play", path], ["paplay", path], ["canberra-gtk-play", "-f", path]):
+            if shutil.which(player[0]):
+                subprocess.Popen(player, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                return
+
+
+def status():
+    return {"look": look(), "accent": accent(), "wallpaper": current_wallpaper(), "sounds": sounds()}
+
+
+# ------------------------------------------------------------ the window
+def main(argv):
+    if "--print" in argv:
+        print(json.dumps(status(), indent=1))
+        return 0
+    if "--sounds" in argv:
+        i = argv.index("--sounds")
+        set_sounds(argv[i + 1], argv[i + 2] if len(argv) > i + 2 else "")
+        return 0
+
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+    import threading
+    from PyQt6.QtCore import QObject, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+    from PyQt6.QtGui import QIcon
+    from PyQt6.QtQml import QQmlApplicationEngine
+    from PyQt6.QtWidgets import QApplication
+
+    class Backend(QObject):
+        changed = pyqtSignal()
+        busyChanged = pyqtSignal()
+        message = pyqtSignal(str)
+        _done = pyqtSignal(str)
+
+        def __init__(self):
+            super().__init__()
+            self._state = status()
+            self._busy = ""
+            self._done.connect(self._finish)
+
+        def _finish(self, text):
+            self._state = status()
+            self._busy = ""
+            self.busyChanged.emit()
+            self.changed.emit()
+            if text:
+                self.message.emit(text)
+
+        def _work(self, what, fn, text=""):
+            if self._busy:
+                return
+            self._busy = what
+            self.busyChanged.emit()
+
+            def go():
+                try:
+                    fn()
+                finally:
+                    self._done.emit(text)
+            threading.Thread(target=go, daemon=True).start()
+
+        @pyqtProperty(str, notify=busyChanged)
+        def busy(self):
+            return self._busy
+
+        @pyqtProperty("QVariantMap", notify=changed)
+        def state(self):
+            return self._state
+
+        @pyqtProperty("QVariantList", constant=True)
+        def accents(self):
+            return [{"key": k, "name": n, "colour": c} for k, n, c, _ in ACCENTS]
+
+        @pyqtProperty("QVariantList", constant=True)
+        def wallpapers(self):
+            return wallpapers()
+
+        @pyqtProperty("QVariantList", constant=True)
+        def soundThemes(self):
+            return [{"key": k, "name": n, "about": a} for k, n, a in SOUND_THEMES
+                    if k == "off" or os.path.isdir(os.path.join(SOUNDS_DIR, k))]
+
+        @pyqtProperty("QVariantList", constant=True)
+        def tones(self):
+            have = [os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(TONES, "*.oga"))]
+            return [{"key": k, "name": v} for k, v in TONE_NAMES.items() if k in have]
+
+        @pyqtSlot(str)
+        def setLook(self, choice):
+            self._work("look", lambda: set_look(choice),
+                       "Done. Apps that are already open change fully when you open them again.")
+
+        @pyqtSlot(str, bool)
+        def setAccent(self, key, match):
+            self._work("accent", lambda: set_accent(key, match),
+                       "Done. Apps that are already open change fully when you open them again.")
+
+        @pyqtSlot(str)
+        def setWallpaper(self, path):
+            if path.startswith("file://"):
+                path = QUrl(path).toLocalFile()
+            self._work("wallpaper", lambda: set_wallpaper(path))
+
+        @pyqtSlot(str, str)
+        def setSounds(self, theme, tone):
+            def go():
+                set_sounds(theme, tone)
+                if theme != "off":
+                    play(sound_file("fendaros-custom" if tone else theme, "message-new-instant"))
+            self._work("sounds", go)
+
+        @pyqtSlot(str)
+        def previewTheme(self, theme):
+            play(sound_file(theme, "desktop-login" if theme != "ocean" else "message-new-instant"))
+
+        @pyqtSlot(str)
+        def previewTone(self, tone):
+            play(os.path.join(TONES, tone + ".oga"))
+
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("fendaros-themes")
+    app.setApplicationDisplayName("Themes")
+    app.setDesktopFileName("fendaros-themes")
+    app.setWindowIcon(QIcon.fromTheme("fendaros-themes"))
+    backend = Backend()
+    engine = QQmlApplicationEngine()
+    engine.setInitialProperties({"backend": backend})
+    engine.load(QUrl.fromLocalFile(QML))
+    if not engine.rootObjects():
+        return 1
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

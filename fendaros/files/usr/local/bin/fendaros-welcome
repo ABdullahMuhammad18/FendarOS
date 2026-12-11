@@ -10,6 +10,7 @@ backend behind its buttons. Without PyQt6 the simple dialog version runs instead
 """
 import glob
 import os
+import re
 import pwd
 import shutil
 import subprocess
@@ -191,7 +192,7 @@ class Backend(QObject):
     def dark(self):
         try:
             with open(os.path.expanduser("~/.config/kdeglobals")) as f:
-                return "ColorScheme=MacTahoeLight" not in f.read()
+                return not re.search(r"^ColorScheme=\w*Light$", f.read(), re.M)
         except OSError:
             return True
 

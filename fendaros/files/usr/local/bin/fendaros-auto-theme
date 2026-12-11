@@ -4,6 +4,7 @@
   fendaros-auto-theme status    auto or manual
   fendaros-auto-theme auto      switch Auto on (and apply the right look now)
   fendaros-auto-theme toggle    switch between dark and light by hand (Auto off)
+  fendaros-auto-theme light     light look, Auto off (dark: the same, dark)
   fendaros-auto-theme tick      if Auto is on, apply the right look (run by a timer)
   fendaros-auto-theme times     today's sunrise and sunset here
 
@@ -189,6 +190,10 @@ def main(argv):
     elif cmd == "toggle":
         write_state("manual")
         apply("light" if current_look() == "dark" else "dark")
+    elif cmd in ("light", "dark"):
+        write_state("manual")
+        if cmd != current_look():
+            apply(cmd)
     elif cmd == "tick":
         # Change the look only at sunrise and sunset (when what Auto wants
         # changes), so a look chosen in System Settings stays until then.

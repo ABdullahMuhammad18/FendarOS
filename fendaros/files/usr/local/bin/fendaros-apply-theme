@@ -6,6 +6,8 @@
 #   fendaros-apply-theme --dark     switch to the dark look
 #   fendaros-apply-theme --light    switch to the light look
 #   fendaros-apply-theme --layout   reset the top bar and dock to the FendarOS layout
+#   fendaros-apply-theme --accent NAME   colour theme: violet (FendarOS), ocean, aurora,
+#                                   rose, ember, forest or graphite (kept for light and dark)
 set -u
 
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -14,17 +16,44 @@ LNF=org.fendaros.desktop
 ONCE=0
 LAYOUT=0
 VARIANT=""
+THEMECONF="$CONF/fendaros/theme.conf"
+ACCENT=""
 
-for a in "$@"; do
-    case "$a" in
+while [[ $# -gt 0 ]]; do
+    case "$1" in
         --once) ONCE=1 ;;
         --dark) VARIANT=dark ;;
         --light) VARIANT=light ;;
         --layout) LAYOUT=1 ;;
-        -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) echo "Unknown option: $a" >&2; exit 2 ;;
+        --accent) ACCENT="${2:-}"; shift ;;
+        -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
+    shift
 done
+
+# Colour theme: base, lighter and lightest shade (r,g,b), and the base and
+# lighter shade as #hex for the widget style. Violet is FendarOS's own.
+accent_colours() {
+    case "$1" in
+        violet)   echo "139,92,246 167,139,250 196,181,253 #8b5cf6 #a78bfa" ;;
+        ocean)    echo "37,99,235 59,130,246 147,197,253 #2563eb #3b82f6" ;;
+        aurora)   echo "13,148,136 20,184,166 94,234,212 #0d9488 #14b8a6" ;;
+        rose)     echo "219,39,119 236,72,153 249,168,212 #db2777 #ec4899" ;;
+        ember)    echo "234,88,12 249,115,22 253,186,116 #ea580c #f97316" ;;
+        forest)   echo "22,163,74 34,197,94 134,239,172 #16a34a #22c55e" ;;
+        graphite) echo "71,85,105 100,116,139 203,213,225 #475569 #64748b" ;;
+        *) return 1 ;;
+    esac
+}
+if [[ -n "$ACCENT" ]]; then
+    accent_colours "$ACCENT" >/dev/null || { echo "Unknown colour theme: $ACCENT" >&2; exit 2; }
+    mkdir -p "$(dirname "$THEMECONF")"
+    { grep -v '^accent=' "$THEMECONF" 2>/dev/null; echo "accent=$ACCENT"; } > "$THEMECONF.new" && mv "$THEMECONF.new" "$THEMECONF"
+else
+    ACCENT="$(sed -n 's/^accent=\([a-z]*\)$/\1/p' "$THEMECONF" 2>/dev/null | tail -n 1)"
+    accent_colours "${ACCENT:-x}" >/dev/null || ACCENT=violet
+fi
 
 if [[ $ONCE -eq 1 ]]; then
     [[ -e "$MARK" ]] && exit 0
@@ -36,7 +65,7 @@ if [[ -z "$VARIANT" ]]; then
     VARIANT="$(sed -n 's/^VARIANT="\{0,1\}\([a-z]*\)"\{0,1\}$/\1/p' /etc/fendaros-release 2>/dev/null)"
     [[ "$VARIANT" == light ]] || VARIANT=dark
     # Keep the variant the user picked before, if any.
-    if [[ -f "$CONF/kdeglobals" ]] && grep -q '^ColorScheme=MacTahoeLight' "$CONF/kdeglobals"; then VARIANT=light; fi
+    if [[ -f "$CONF/kdeglobals" ]] && grep -Eq '^ColorScheme=(MacTahoeLight|FendarOS[A-Za-z]*Light)$' "$CONF/kdeglobals"; then VARIANT=light; fi
 fi
 
 if [[ $VARIANT == light ]]; then
@@ -49,6 +78,29 @@ fi
 
 KW=kwriteconfig6
 command -v "$KW" >/dev/null || KW=kwriteconfig5
+
+# Another colour theme: this account's own copies of the colour scheme and the
+# widget style, with the violet swapped for the chosen colour.
+read -r RGB1 RGB2 RGB3 HEX1 HEX2 <<< "$(accent_colours "$ACCENT")"
+if [[ "$ACCENT" != violet ]]; then
+    name="FendarOS${ACCENT^}${VARIANT^}"
+    src="/usr/share/color-schemes/$SCHEME.colors"
+    if [[ -f "$src" ]]; then
+        mkdir -p "$HOME/.local/share/color-schemes"
+        sed -e "s/139,92,246/$RGB1/g" -e "s/167,139,250/$RGB2/g" -e "s/196,181,253/$RGB3/g" \
+            -e "s/^Name=.*/Name=FendarOS ${ACCENT^} ${VARIANT^}/" "$src" > "$HOME/.local/share/color-schemes/$name.colors"
+        SCHEME="$name"
+    fi
+    if [[ -d "/usr/share/Kvantum/$KV" ]]; then
+        rm -rf "$CONF/Kvantum/$name"
+        mkdir -p "$CONF/Kvantum/$name"
+        for f in "/usr/share/Kvantum/$KV/$KV".*; do
+            [[ -e "$f" ]] || continue
+            sed -e "s/#8[bB]5[cC][fF]6/$HEX1/g" -e "s/#[aA]78[bB][fF][aA]/$HEX2/g" "$f" > "$CONF/Kvantum/$name/$name.${f##*.}"
+        done
+        KV="$name"
+    fi
+fi
 
 if [[ $LAYOUT -eq 1 ]]; then
     plasma-apply-lookandfeel --apply "$LNF" --resetLayout >/dev/null 2>&1 \
@@ -64,7 +116,7 @@ plasma-apply-cursortheme breeze_cursors >/dev/null 2>&1 || true
 "$KW" --file kdeglobals --group KDE --key widgetStyle "$STYLE"
 "$KW" --file kdeglobals --group Icons --key Theme "$ICONS"
 "$KW" --file kdeglobals --group KDE --key LookAndFeelPackage "$LNF"
-"$KW" --file kdeglobals --group General --key AccentColor "139,92,246"
+"$KW" --file kdeglobals --group General --key AccentColor "$RGB1"
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key library org.kde.kwin.aurorae
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key theme "$DECO"
 "$KW" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft XIA

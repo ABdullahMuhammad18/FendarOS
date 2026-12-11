@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- FendarOS Themes: a fan of colour swatches on a dark tile. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27213f"/><stop offset="1" stop-color="#0d0a1a"/></linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.55" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#tile)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#shine)"/>
+  <rect x="25" y="25" width="462" height="462" rx="107" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="2"/>
+  <g transform="translate(256 412)">
+    <rect x="-36" y="-250" width="72" height="250" rx="28" fill="#16a34a" stroke="#0d0a1a" stroke-opacity="0.35" stroke-width="3" transform="rotate(-36)"/>
+    <rect x="-36" y="-250" width="72" height="250" rx="28" fill="#2563eb" stroke="#0d0a1a" stroke-opacity="0.35" stroke-width="3" transform="rotate(-21.6)"/>
+    <rect x="-36" y="-250" width="72" height="250" rx="28" fill="#0d9488" stroke="#0d0a1a" stroke-opacity="0.35" stroke-width="3" transform="rotate(-7.2)"/>
+    <rect x="-36" y="-250" width="72" height="250" rx="28" fill="#db2777" stroke="#0d0a1a" stroke-opacity="0.35" stroke-width="3" transform="rotate(7.2)"/>
+    <rect x="-36" y="-250" width="72" height="250" rx="28" fill="#ea580c" stroke="#0d0a1a" stroke-opacity="0.35" stroke-width="3" transform="rotate(21.6)"/>
+    <rect x="-36" y="-250" width="72" height="250" rx="28" fill="#8b5cf6" stroke="#0d0a1a" stroke-opacity="0.35" stroke-width="3" transform="rotate(36)"/>
+    <circle cx="0" cy="-30" r="14" fill="#fff" fill-opacity="0.9"/>
+  </g>
+</svg>

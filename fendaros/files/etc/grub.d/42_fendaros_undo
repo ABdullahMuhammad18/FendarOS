@@ -1,0 +1,22 @@
+#!/bin/sh
+# FendarOS: "Undo the last update" in the boot menu (also used by the Security
+# Center's "Undo the last update", through grub-reboot). It starts FendarOS
+# only as far as a text screen that shows the newest restore point and asks
+# before putting the system back (fendaros-restore-point undo).
+set -e
+command -v timeshift >/dev/null 2>&1 || exit 0
+. /usr/share/grub/grub-mkconfig_lib
+linux="$(find /boot/ -maxdepth 1 -name 'vmlinuz-*' 2>/dev/null | sort -V | tail -n 1)"
+[ -n "$linux" ] || exit 0
+version="${linux#/boot/vmlinuz-}"
+initrd="/boot/initrd.img-$version"
+[ -f "$initrd" ] || exit 0
+device="$(grub-probe --target=device /boot 2>/dev/null)" || exit 0
+uuid="$(grub-probe --target=fs_uuid / 2>/dev/null)" || exit 0
+rel_linux="$(make_system_path_relative_to_its_root "$linux")"
+rel_initrd="$(make_system_path_relative_to_its_root "$initrd")"
+echo "menuentry 'Undo the last update (FendarOS restore point)' --class recovery --id fendaros-undo {"
+prepare_grub_to_access_device "$device" | sed 's/^/\t/'
+echo "	linux	$rel_linux root=UUID=$uuid ro quiet systemd.unit=fendaros-undo.target"
+echo "	initrd	$rel_initrd"
+echo "}"

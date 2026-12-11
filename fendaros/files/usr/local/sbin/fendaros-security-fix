@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# FendarOS Security Center's fixes that need the administrator (run with pkexec).
+#   fendaros-security-fix firewall|auto-updates|hardening|ntp|autologin-off
+set -u
+case "${1:-}" in
+    firewall)
+        sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+        systemctl enable --now ufw.service >/dev/null 2>&1
+        ufw --force enable >/dev/null && /usr/local/sbin/fendaros-firewall >/dev/null 2>&1 || true ;;
+    auto-updates)
+        command -v unattended-upgrade >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades >/dev/null
+        printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\nAPT::Periodic::AutocleanInterval "7";\n' \
+            > /etc/apt/apt.conf.d/20auto-upgrades ;;
+    hardening)
+        sysctl --system >/dev/null ;;
+    ntp)
+        timedatectl set-ntp true ;;
+    autologin-off)
+        for f in /etc/sddm.conf /etc/sddm.conf.d/*.conf; do
+            [[ -f "$f" ]] && sed -i '/^\[Autologin\]/,/^\[/{s/^User=.*/User=/}' "$f"
+        done
+        /usr/local/sbin/fendaros-boot-screens sync >/dev/null 2>&1 || true ;;
+    *)
+        echo "usage: fendaros-security-fix firewall|auto-updates|hardening|ntp|autologin-off" >&2
+        exit 2 ;;
+esac

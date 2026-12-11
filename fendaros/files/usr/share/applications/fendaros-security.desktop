@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Security Center
+GenericName=Is this PC protected?
+Comment=Firewall, updates, encryption, backups and restore points in one place
+Exec=/usr/local/bin/fendaros-security
+Icon=fendaros-security
+Categories=Settings;Security;System;
+Keywords=security;firewall;antivirus;protection;privacy;restore;undo;update;backup;
+StartupNotify=true

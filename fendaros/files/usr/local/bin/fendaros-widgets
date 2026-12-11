@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+"""FendarOS widgets (Win+W): a glass panel on the left of the screen with the
+time, weather, your calendar, what's playing, battery, today's screen time,
+this PC's storage and a quick note. Press Win+W or Esc to close it.
+
+Weather comes from Open-Meteo (open-meteo.com, free, no account) for the
+rough position FendarOS found for the automatic time zone
+(/var/lib/fendaros/location.json, rounded to about 1 km). Nothing about you
+is sent with it. It is fetched at most every 30 minutes and kept in
+~/.cache/fendaros/weather.json, so the last forecast still shows offline.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+import datetime as dt
+import json
+import os
+import pwd
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+QML = "/usr/share/fendaros/widgets/main.qml"
+LOCATION = "/var/lib/fendaros/location.json"
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "fendaros", "weather.json")
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "fendaros", "widgets.json")
+NOTE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share"), "fendaros", "note.txt")
+WEATHER_EVERY = 30 * 60
+ALL = ["weather", "calendar", "music", "battery", "screentime", "storage", "note"]
+
+# WMO weather codes (open-meteo.com/en/docs) -> words, day icon, night icon
+CODES = {
+    0: ("Clear", "weather-clear", "weather-clear-night"),
+    1: ("Mostly clear", "weather-few-clouds", "weather-few-clouds-night"),
+    2: ("Partly cloudy", "weather-clouds", "weather-clouds-night"),
+    3: ("Cloudy", "weather-overcast", "weather-overcast"),
+    45: ("Fog", "weather-fog", "weather-fog"), 48: ("Fog", "weather-fog", "weather-fog"),
+    51: ("Light drizzle", "weather-showers-scattered", "weather-showers-scattered-night"),
+    53: ("Drizzle", "weather-showers-scattered", "weather-showers-scattered-night"),
+    55: ("Heavy drizzle", "weather-showers", "weather-showers-night"),
+    56: ("Freezing drizzle", "weather-freezing-rain", "weather-freezing-rain"),
+    57: ("Freezing drizzle", "weather-freezing-rain", "weather-freezing-rain"),
+    61: ("Light rain", "weather-showers-scattered", "weather-showers-scattered-night"),
+    63: ("Rain", "weather-showers", "weather-showers-night"),
+    65: ("Heavy rain", "weather-showers", "weather-showers-night"),
+    66: ("Freezing rain", "weather-freezing-rain", "weather-freezing-rain"),
+    67: ("Freezing rain", "weather-freezing-rain", "weather-freezing-rain"),
+    71: ("Light snow", "weather-snow-scattered", "weather-snow-scattered-night"),
+    73: ("Snow", "weather-snow", "weather-snow"), 75: ("Heavy snow", "weather-snow", "weather-snow"),
+    77: ("Snow grains", "weather-snow", "weather-snow"),
+    80: ("Showers", "weather-showers-scattered", "weather-showers-scattered-night"),
+    81: ("Showers", "weather-showers", "weather-showers-night"),
+    82: ("Heavy showers", "weather-showers", "weather-showers-night"),
+    85: ("Snow showers", "weather-snow-scattered", "weather-snow-scattered-night"),
+    86: ("Snow showers", "weather-snow", "weather-snow"),
+    95: ("Thunderstorm", "weather-storm", "weather-storm-night"),
+    96: ("Thunderstorm, hail", "weather-storm", "weather-storm-night"),
+    99: ("Thunderstorm, hail", "weather-storm", "weather-storm-night"),
+}
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.chmod(path + ".new", mode)
+    os.replace(path + ".new", path)
+
+
+def first_name():
+    try:
+        gecos = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except KeyError:
+        gecos = ""
+    return (gecos or os.environ.get("USER", "")).split(" ")[0]
+
+
+# ------------------------------------------------------------ weather
+def describe(code, day=True):
+    words, d, n = CODES.get(int(code), ("", "weather-none-available", "weather-none-available"))
+    return words, d if day else n
+
+
+def fetch_weather(force=False):
+    """Fetch (or reuse) the forecast; returns the dict the widget shows."""
+    loc = read_json(LOCATION, {})
+    cached = read_json(CACHE, {})
+    if loc.get("lat") is None or loc.get("lon") is None:
+        return dict(cached, ok=bool(cached.get("now")), place=cached.get("place", ""),
+                    problem="" if cached.get("now") else "Connect to the internet once so FendarOS can find your area.")
+    same_place = cached.get("lat") == loc["lat"] and cached.get("lon") == loc["lon"]
+    if not force and same_place and time.time() - cached.get("fetched", 0) < WEATHER_EVERY:
+        return dict(cached, ok=True)
+    url = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+           "&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m"
+           "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
+           "&timezone=auto&forecast_days=5").format(lat=loc["lat"], lon=loc["lon"])
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "FendarOS-widgets"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            d = json.load(r)
+    except Exception:   # offline or the service is down: keep the last one
+        if cached.get("now"):
+            return dict(cached, ok=True, stale=True)
+        return {"ok": False, "problem": "The weather will show up when you're online.", "place": loc.get("city", "")}
+    cur, daily = d.get("current", {}), d.get("daily", {})
+    words, icon = describe(cur.get("weather_code", 0), bool(cur.get("is_day", 1)))
+    days = []
+    for i, day in enumerate(daily.get("time", [])[:5]):
+        w, ic = describe(daily["weather_code"][i])
+        name = "Today" if i == 0 else dt.date.fromisoformat(day).strftime("%a")
+        days.append({"name": name, "icon": ic, "words": w, "max": round(daily["temperature_2m_max"][i]),
+                     "min": round(daily["temperature_2m_min"][i]),
+                     "rain": (daily.get("precipitation_probability_max") or [None] * 5)[i]})
+    out = {
+        "ok": True, "fetched": int(time.time()), "lat": loc["lat"], "lon": loc["lon"],
+        "place": loc.get("city") or loc.get("region") or "",
+        "now": {"temp": round(cur.get("temperature_2m", 0)), "feels": round(cur.get("apparent_temperature", 0)),
+                "words": words, "icon": icon, "humidity": cur.get("relative_humidity_2m"),
+                "wind": round(cur.get("wind_speed_10m", 0))},
+        "sunrise": (daily.get("sunrise") or [""])[0][-5:], "sunset": (daily.get("sunset") or [""])[0][-5:],
+        "days": days,
+    }
+    write_json(CACHE, out)
+    return out
+
+
+# ------------------------------------------------------------ what's playing (MPRIS)
+def busctl(*args, timeout=2):
+    try:
+        r = subprocess.run(["busctl", "--user", "--json=short", *args], capture_output=True, text=True, timeout=timeout)
+        return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def players():
+    names = busctl("list") or []
+    found = []
+    for n in names:
+        name = n.get("name", "") if isinstance(n, dict) else ""
+        if name.startswith("org.mpris.MediaPlayer2.") and "plasma-browser-integration" not in name:
+            found.append(name)
+    return found
+
+
+def now_playing():
+    best = None
+    for name in players():
+        status = (busctl("get-property", name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player",
+                         "PlaybackStatus") or {}).get("data", "Stopped")
+        meta = (busctl("get-property", name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player",
+                       "Metadata") or {}).get("data", {})
+
+        def val(key, default=""):
+            v = meta.get(key, {})
+            return v.get("data", default) if isinstance(v, dict) else default
+        artist = val("xesam:artist", [])
+        song = {"player": name, "status": status, "title": val("xesam:title"),
+                "artist": ", ".join(artist) if isinstance(artist, list) else str(artist),
+                "art": val("mpris:artUrl")}
+        if not song["title"]:
+            continue
+        if status == "Playing":
+            return song
+        best = best or song
+    return best or {}
+
+
+def control(player, action):
+    if action in ("PlayPause", "Next", "Previous") and player.startswith("org.mpris.MediaPlayer2."):
+        subprocess.run(["busctl", "--user", "call", player, "/org/mpris/MediaPlayer2",
+                        "org.mpris.MediaPlayer2.Player", action], capture_output=True, timeout=3)
+
+
+# ------------------------------------------------------------ battery, storage, screen time
+def battery():
+    base = "/sys/class/power_supply"
+    try:
+        names = sorted(n for n in os.listdir(base) if n.startswith("BAT"))
+    except OSError:
+        names = []
+    if not names:
+        return {"present": False}
+
+    def rd(n, f):
+        try:
+            with open(os.path.join(base, n, f)) as fh:
+                return fh.read().strip()
+        except OSError:
+            return ""
+    level = int(rd(names[0], "capacity") or 0)
+    status = rd(names[0], "status")
+    left = ""
+    try:
+        r = subprocess.run(["upower", "-i", "/org/freedesktop/UPower/devices/DisplayDevice"],
+                           capture_output=True, text=True, timeout=2)
+        for line in r.stdout.splitlines():
+            line = line.strip()
+            if line.startswith(("time to empty:", "time to full:")):
+                k, _, v = line.partition(":")
+                left = v.strip() + (" left" if "empty" in k else " until full")
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return {"present": True, "level": level, "charging": status in ("Charging", "Full"),
+            "status": "Fully charged" if status == "Full" else "Charging" if status == "Charging" else "On battery",
+            "left": left}
+
+
+def storage():
+    try:
+        u = shutil.disk_usage("/")
+    except OSError:
+        return {}
+    gb = 1000 ** 3
+    return {"free": round(u.free / gb), "total": round(u.total / gb), "used": u.used / u.total if u.total else 0}
+
+
+def screen_time():
+    try:
+        r = subprocess.run(["fendaros-screentime", "--print"], capture_output=True, text=True, timeout=15)
+        today = json.loads(r.stdout)["today"]
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return {}
+    return {"total": today.get("total", 0),
+            "apps": [{"name": a["name"], "icon": a["icon"], "seconds": a["seconds"]} for a in today.get("apps", [])[:3]]}
+
+
+# ------------------------------------------------------------ the window
+def run_window(preview=False):
+    from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+    from PyQt6.QtGui import QGuiApplication, QIcon
+    from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+    from PyQt6.QtQml import QQmlApplicationEngine
+    from PyQt6.QtQuick import QQuickWindow
+
+    key = f"fendaros-widgets-{os.getuid()}"
+    if not preview:
+        sock = QLocalSocket()
+        sock.connectToServer(key)
+        if sock.waitForConnected(300):      # already running: show/hide it
+            sock.write(b"toggle")
+            sock.waitForBytesWritten(300)
+            return 0
+
+    class Backend(QObject):
+        changed = pyqtSignal()
+        toggled = pyqtSignal()
+        _arrived = pyqtSignal(str, "QVariant")
+
+        def __init__(self):
+            super().__init__()
+            self._conf = read_json(CONF, {})
+            self._data = {"weather": read_json(CACHE, {}), "music": {}, "battery": battery(), "storage": storage(),
+                          "screentime": {}}
+            self._arrived.connect(self._store)
+            if preview:
+                self._data.update(self._sample())
+
+        def _sample(self):
+            return {"weather": {"ok": True, "place": "Lahore", "sunrise": "06:52", "sunset": "17:08",
+                                "now": {"temp": 17, "feels": 16, "words": "Mostly clear", "icon": "weather-few-clouds",
+                                        "humidity": 48, "wind": 7},
+                                "days": [{"name": n, "icon": i, "words": "", "max": a, "min": b, "rain": r}
+                                         for n, i, a, b, r in [("Today", "weather-few-clouds", 22, 9, 0),
+                                                               ("Sat", "weather-clear", 23, 10, 0),
+                                                               ("Sun", "weather-clouds", 21, 11, 10),
+                                                               ("Mon", "weather-showers-scattered", 18, 10, 55),
+                                                               ("Tue", "weather-clear", 20, 8, 0)]]},
+                    "music": {"player": "org.mpris.MediaPlayer2.preview", "status": "Playing", "title": "Night Drive",
+                              "artist": "FendarOS Sounds", "art": ""},
+                    "battery": {"present": True, "level": 76, "charging": False, "status": "On battery",
+                                "left": "4.2 hours left"},
+                    "screentime": {"total": 15720, "apps": [{"name": "Firefox", "icon": "firefox", "seconds": 7200},
+                                                            {"name": "Konsole", "icon": "utilities-terminal", "seconds": 4100},
+                                                            {"name": "Files", "icon": "system-file-manager", "seconds": 1900}]},
+                    "storage": {"free": 184, "total": 512, "used": 0.64}}
+
+        def _store(self, part, value):
+            self._data[part] = value
+            self.changed.emit()
+
+        def _later(self, part, fn):
+            def run():
+                try:
+                    value = fn()
+                except Exception as e:      # one widget failing must not take the panel down
+                    print(f"{part}: {e}", file=sys.stderr)
+                    return
+                self._arrived.emit(part, value)
+            threading.Thread(target=run, daemon=True).start()
+
+        @pyqtProperty("QVariantMap", notify=changed)
+        def data(self):
+            return self._data
+
+        @pyqtProperty(str, constant=True)
+        def name(self):
+            return first_name()
+
+        @pyqtProperty("QVariantList", notify=changed)
+        def hidden(self):
+            return [h for h in self._conf.get("hidden", []) if h in ALL]
+
+        @pyqtProperty(bool, notify=changed)
+        def fahrenheit(self):
+            return self._conf.get("units") == "f"
+
+        @pyqtProperty(str, notify=changed)
+        def note(self):
+            try:
+                with open(NOTE, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return ""
+
+        @pyqtSlot()
+        def refresh(self):
+            """On every show: quick things now, slow ones in the background."""
+            if preview:
+                self.changed.emit()
+                return
+            self._data["battery"] = battery()
+            self._data["storage"] = storage()
+            self.changed.emit()
+            self._later("weather", fetch_weather)
+            self._later("music", now_playing)
+            self._later("screentime", screen_time)
+
+        @pyqtSlot()
+        def refreshMusic(self):
+            if not preview:
+                self._later("music", now_playing)
+
+        @pyqtSlot()
+        def refreshWeather(self):
+            if not preview:
+                self._later("weather", lambda: fetch_weather(force=True))
+
+        @pyqtSlot(str)
+        def media(self, action):
+            player = self._data.get("music", {}).get("player", "")
+            if preview:
+                return
+            threading.Thread(target=lambda: (control(player, action), time.sleep(0.4),
+                                             self._arrived.emit("music", now_playing())), daemon=True).start()
+
+        @pyqtSlot(str, bool)
+        def showWidget(self, widget, on):
+            hidden = [h for h in self._conf.get("hidden", []) if h != widget]
+            if not on:
+                hidden.append(widget)
+            self._conf["hidden"] = hidden
+            write_json(CONF, self._conf)
+            self.changed.emit()
+
+        @pyqtSlot()
+        def toggleUnits(self):
+            self._conf["units"] = "c" if self._conf.get("units") == "f" else "f"
+            write_json(CONF, self._conf)
+            self.changed.emit()
+
+        @pyqtSlot(str)
+        def saveNote(self, text):
+            os.makedirs(os.path.dirname(NOTE), exist_ok=True)
+            with open(NOTE + ".new", "w", encoding="utf-8") as f:
+                f.write(text)
+            os.chmod(NOTE + ".new", 0o600)
+            os.replace(NOTE + ".new", NOTE)
+
+        @pyqtSlot(str)
+        def openApp(self, what):
+            cmd = {"screentime": ["fendaros-screentime"], "calendar": ["korganizer"],
+                   "battery": ["systemsettings", "kcm_powerdevilprofilesconfig"],
+                   "storage": ["filelight", "/"], "weather": ["xdg-open", "https://open-meteo.com"],
+                   "clock": ["systemsettings", "kcm_clock"]}.get(what)
+            if cmd and shutil.which(cmd[0]):
+                subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+
+    QQuickWindow.setDefaultAlphaBuffer(True)
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+    app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("fendaros-widgets")
+    app.setApplicationDisplayName("Widgets")
+    app.setDesktopFileName("fendaros-widgets")
+    app.setWindowIcon(QIcon.fromTheme("fendaros-widgets"))
+    app.setQuitOnLastWindowClosed(False)
+    backend = Backend()
+    if not preview:
+        server = QLocalServer()
+        QLocalServer.removeServer(key)
+        server.listen(key)
+
+        def incoming():
+            conn = server.nextPendingConnection()
+            conn.waitForReadyRead(300)
+            backend.toggled.emit()
+            conn.disconnectFromServer()
+        server.newConnection.connect(incoming)
+    engine = QQmlApplicationEngine()
+    engine.setInitialProperties({"backend": backend})
+    engine.load(QUrl.fromLocalFile(QML))
+    if not engine.rootObjects():
+        return 1
+    wake = QTimer()                 # let Python see SIGTERM
+    wake.start(500)
+    wake.timeout.connect(lambda: None)
+    signal.signal(signal.SIGTERM, lambda *_: app.exit(0))
+    return app.exec()
+
+
+def main(argv):
+    if "--weather" in argv:
+        print(json.dumps(fetch_weather(force="--force" in argv), indent=1))
+        return 0
+    if "--print" in argv:
+        print(json.dumps({"weather": fetch_weather(), "music": now_playing(), "battery": battery(),
+                          "storage": storage(), "screentime": screen_time()}, indent=1))
+        return 0
+    return run_window(preview="--preview" in argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

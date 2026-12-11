@@ -1,0 +1,5 @@
+[Unit]
+Description=FendarOS: undo the last update (restore point)
+Requires=basic.target fendaros-undo.service
+After=basic.target fendaros-undo.service
+AllowIsolate=yes

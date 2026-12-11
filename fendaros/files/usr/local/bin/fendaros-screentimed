@@ -21,7 +21,13 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "fendaros", "screentime")
+LIMITS = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "fendaros", "screentime.json")
+TIMESUP = os.environ.get("FENDAROS_TIMESUP", "/usr/local/bin/fendaros-timesup")
 TICK = 5
+# never paused by limits or Downtime: settings, and FendarOS's own helpers
+ALWAYS_ALLOWED = {"systemsettings", "org.kde.systemsettings", "fendaros-screentime", "fendaros-security",
+                  "fendaros-timesup", "fendaros-power-screen", "fendaros-assistant", "fendaros-welcome",
+                  "org.kde.plasma-systemmonitor"}
 # The desktop itself, panels, search, lock and power screens: not apps.
 IGNORE = {"", "org.kde.plasmashell", "plasmashell", "org.kde.krunner", "krunner", "kwin", "kwin_wayland", "kwin_x11",
           "ksmserver-logout-greeter", "org.kde.ksmserver-logout-greeter", "kscreenlocker_greet", "org.kde.kscreenlocker_greet",
@@ -72,6 +78,10 @@ class ScreenTime(dbus.service.Object):
         self.data = load(self.day)
         self.dirty = False
         os.makedirs(DATA, exist_ok=True)
+        self.limits = {}
+        self.limits_mtime = None
+        self.state = {"day": "", "ignore": [], "snooze": {}}
+        self.screen = None          # the time's-up screen, while it is up
         GLib.timeout_add_seconds(TICK, self.tick)
         GLib.timeout_add_seconds(60, self.save)
         GLib.timeout_add_seconds(120, self.weekly)
@@ -82,6 +92,32 @@ class ScreenTime(dbus.service.Object):
         self.tick()
         app_id = str(app_id)
         self.current = "" if app_id in IGNORE else app_id
+
+    @dbus.service.method("org.fendaros.ScreenTime", in_signature="ss", out_signature="")
+    def Choice(self, name, choice):
+        """From the time's-up screen: close, more (15 minutes), ignore (today)."""
+        name, choice = str(name), str(choice)
+        self.fresh_state()
+        if choice == "more":
+            self.state["snooze"][name] = time.time() + 15 * 60
+        elif choice == "ignore" and name == "downtime":
+            # Downtime off until it ends (it may run past midnight)
+            self.read_limits()
+            try:
+                end = dt.time.fromisoformat((self.limits.get("downtime") or {}).get("to", "07:00"))
+            except ValueError:
+                end = dt.time(7, 0)
+            until = dt.datetime.combine(dt.date.today(), end)
+            if until <= dt.datetime.now():
+                until += dt.timedelta(days=1)
+            self.state["snooze"]["downtime"] = until.timestamp()
+        elif choice == "ignore":
+            if name not in self.state["ignore"]:
+                self.state["ignore"].append(name)
+        elif choice == "close":
+            self.close_app(self.ids_for(name))
+            self.state["snooze"][name] = time.time() + 60     # do not ask again while it closes
+        self.save_state()
 
     @dbus.service.method("org.fendaros.ScreenTime", in_signature="", out_signature="s")
     def Today(self):
@@ -114,7 +150,119 @@ class ScreenTime(dbus.service.Object):
             hour = dt.datetime.now().hour
             self.data["hours"][hour] = round(self.data["hours"][hour] + gap, 1)
             self.dirty = True
+        if self.current:
+            self.check_limits()
         return True
+
+    # ---- limits and Downtime (set in the Screen Time app)
+    def read_limits(self):
+        try:
+            m = os.path.getmtime(LIMITS)
+        except OSError:
+            self.limits, self.limits_mtime = {}, None
+            return
+        if m != self.limits_mtime:
+            try:
+                with open(LIMITS, encoding="utf-8") as f:
+                    self.limits = json.load(f)
+            except (OSError, ValueError):
+                self.limits = {}
+            self.limits_mtime = m
+
+    def state_file(self):
+        return os.path.join(DATA, "limits-state.json")
+
+    def fresh_state(self):
+        today = dt.date.today().isoformat()
+        if self.state.get("day") != today:
+            try:
+                with open(self.state_file(), encoding="utf-8") as f:
+                    st = json.load(f)
+            except (OSError, ValueError):
+                st = {}
+            if st.get("day") == today:
+                self.state = st
+            else:
+                keep = {k: v for k, v in (st.get("snooze") or {}).items() if k == "downtime" and v > time.time()}
+                self.state = {"day": today, "ignore": [], "snooze": keep}
+
+    def save_state(self):
+        with open(self.state_file(), "w", encoding="utf-8") as f:
+            json.dump(self.state, f)
+
+    def ids_for(self, name):
+        for lim in self.limits.get("apps", []):
+            if lim.get("name") == name:
+                return lim.get("ids") or []
+        return [name]
+
+    def paused(self, name):
+        return name in self.state["ignore"] or self.state["snooze"].get(name, 0) > time.time()
+
+    def check_limits(self):
+        self.read_limits()
+        if not self.limits or self.current in ALWAYS_ALLOWED:
+            return
+        if self.screen is not None and self.screen.poll() is None:
+            return          # already asking
+        self.fresh_state()
+        app = self.current
+        for lim in self.limits.get("apps", []):
+            ids = lim.get("ids") or []
+            minutes = int(lim.get("minutes") or 0)
+            if app in ids and minutes > 0 and not self.paused(lim["name"]):
+                used = sum(self.data["apps"].get(i, 0) for i in ids)
+                if used >= minutes * 60:
+                    return self.ask(lim["name"], "limit", minutes)
+        down = self.limits.get("downtime") or {}
+        if down.get("on") and self.in_downtime(down) and app not in (down.get("allowed") or []):
+            name = self.name_for(app)
+            if not self.paused("downtime") and not self.paused(name):
+                return self.ask(name, "downtime", 0, until=down.get("to", ""))
+
+    def name_for(self, app):
+        for lim in self.limits.get("apps", []) + (self.limits.get("known") or []):
+            if app in (lim.get("ids") or []):
+                return lim.get("name", app)
+        return app
+
+    @staticmethod
+    def in_downtime(down):
+        try:
+            start = dt.time.fromisoformat(down.get("from", "22:00"))
+            end = dt.time.fromisoformat(down.get("to", "07:00"))
+        except ValueError:
+            return False
+        now = dt.datetime.now().time()
+        return (start <= now < end) if start < end else (now >= start or now < end)
+
+    def ask(self, name, kind, minutes, until=""):
+        try:
+            self.screen = subprocess.Popen([TIMESUP, "--app", name, "--kind", kind, "--minutes", str(minutes),
+                                            "--until", until], start_new_session=True)
+        except OSError:
+            self.screen = None
+
+    def close_app(self, ids):
+        """Ask KWin to close the app's windows (it may ask to save work first)."""
+        if not ids:
+            return
+        script = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "fendaros-close-app.js")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write("const ids = %s;\n" % json.dumps(ids))
+            f.write("for (const w of workspace.windowList()) {\n"
+                    "    if (ids.indexOf(String(w.resourceClass)) >= 0 || ids.indexOf(String(w.desktopFileName)) >= 0) w.closeWindow();\n"
+                    "}\n")
+        try:
+            kwin = self.bus.get_object("org.kde.KWin", "/Scripting")
+            iface = dbus.Interface(kwin, "org.kde.kwin.Scripting")
+            iface.unloadScript("fendaros-close-app")
+            sid = iface.loadScript(script, "fendaros-close-app")
+            run = self.bus.get_object("org.kde.KWin", f"/Scripting/Script{int(sid)}")
+            dbus.Interface(run, "org.kde.kwin.Script").run()
+            GLib.timeout_add_seconds(3, lambda: (iface.unloadScript("fendaros-close-app"), False)[1])
+        except dbus.DBusException:
+            pass
 
     def save(self):
         if self.dirty:

@@ -1,5 +1,5 @@
 [kwin]
-Overview=Meta+Tab\tMeta+W,Meta+W,Toggle Overview
+Overview=Meta+Tab,Meta+W,Toggle Overview
 Window Maximize=Meta+Up\tMeta+PgUp,Meta+PgUp,Maximize Window
 Window Minimize=Meta+Down\tMeta+PgDown,Meta+PgDown,Minimize Window
 Window Quick Tile Top=none,Meta+Up,Quick Tile Window to the Top
@@ -11,12 +11,20 @@ manage activities=none,Meta+Q,Show Activity Switcher
 next activity=none,Meta+A,Walk through activities
 previous activity=none,Meta+Shift+A,Walk through activities (Reverse)
 stop current activity=none,Meta+S,Stop Current Activity
+show-on-mouse-pos=none,Meta+V,Show Clipboard Items at Mouse Position
 
 [services][org.kde.dolphin.desktop]
 _launch=Meta+E
 
 [services][fendaros-assistant.desktop]
 _launch=Meta+C
+talk=Meta+Shift+C
+
+[services][fendaros-widgets.desktop]
+_launch=Meta+W
+
+[services][fendaros-clipboard.desktop]
+_launch=Meta+V
 
 [services][systemsettings.desktop]
 _launch=Meta+I

@@ -1,6 +1,7 @@
 // A rounded text button (Cancel, Shut Down) like the buttons of a Mac dialog.
 import QtQuick
 import QtQuick.Templates as T
+import org.kde.kirigami as Kirigami
 import "timer.js" as AutoTriggerTimer
 
 T.AbstractButton {
@@ -17,7 +18,7 @@ T.AbstractButton {
     background: Rectangle {
         radius: height / 2
         color: button.primary
-               ? (button.down ? "#6d28d9" : (button.hovered ? "#9d74fb" : "#8b5cf6"))
+               ? (button.down ? Qt.darker(Kirigami.Theme.highlightColor, 1.25) : (button.hovered ? Qt.lighter(Kirigami.Theme.highlightColor, 1.15) : Kirigami.Theme.highlightColor))
                : Qt.rgba(1, 1, 1, button.down ? 0.26 : (button.hovered ? 0.2 : 0.13))
         border.width: button.activeFocus ? 2 : 1
         border.color: button.activeFocus ? "white" : Qt.rgba(1, 1, 1, 0.18)

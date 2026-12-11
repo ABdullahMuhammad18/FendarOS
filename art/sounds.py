@@ -3,8 +3,11 @@
 chimes and glassy pings), synthesised here from sine waves and filtered noise.
 No recordings or Apple sounds are used.
 
-Writes a freedesktop sound theme to fendaros/files/usr/share/sounds/fendaros.
-Needs numpy and ffmpeg (with libvorbis).   python3 art/sounds.py
+Writes a freedesktop sound theme to fendaros/files/usr/share/sounds/fendaros,
+three more (fendaros-marimba, -crystal, -retro) and the notification tones
+(fendaros-tones). Needs numpy and ffmpeg (with libvorbis).
+    python3 art/sounds.py            everything
+    python3 art/sounds.py themes     only the extra themes and the tones
 """
 import os
 import subprocess
@@ -211,8 +214,118 @@ def birthday_song():
     return finish(reverb(lowpass(buf, 6000), 1.1, 0.2), 0.72)
 
 
+# ------------------------------------------------------------------ more sound themes
+# The same moments in three other voices, chosen in Themes > Sounds. Anything a
+# theme does not have (screenshot, emptying the bin) comes from FendarOS.
+VOICES = {
+    # name: (folder, title, partials, decay scale, octave shift, low-pass)
+    "marimba": ("fendaros-marimba", "FendarOS Marimba", ((1, 1.0), (3.93, 0.22), (9.2, 0.05)), 0.55, 0, 5200),
+    "crystal": ("fendaros-crystal", "FendarOS Crystal", ((1, 1.0), (2.0, 0.4), (3.0, 0.2), (5.2, 0.08)), 1.3, 1, 12000),
+    "retro": ("fendaros-retro", "FendarOS Retro", ((1, 1.0), (3, 0.33), (5, 0.2), (7, 0.14)), 0.5, 0, 3600),
+}
+
+
+def voiced(freq, seconds, voice, decay, attack=0.003):
+    _, _, partials, k, octave, _ = VOICES[voice]
+    return note(freq * (2 ** octave), seconds, attack=attack, decay=decay * k, partials=partials)
+
+
+def theme_sounds(voice):
+    lp = VOICES[voice][5]
+
+    def seq(freqs, gap, dur, decay, gains=None, tail=0.4):
+        buf = np.zeros(int(RATE * (gap * len(freqs) + dur + tail)))
+        for i, f in enumerate(freqs):
+            place(buf, (gains[i] if gains else 1.0) * voiced(f, dur, voice, decay), i * gap)
+        return finish(reverb(lowpass(buf, lp), 0.5, 0.14), 0.55)
+    login = np.zeros(int(RATE * 3.2))
+    for i, f in enumerate((261.63, 329.63, 392.00, 523.25, 659.25)):
+        place(login, (0.6 - i * 0.06) * voiced(f / (2 if voice == "crystal" else 1), 2.6, voice, 0.9), i * 0.11)
+    return {
+        "desktop-login": finish(reverb(lowpass(login, lp), 1.0, 0.2), 0.7),
+        "desktop-logout": seq((523.25, 392.00, 261.63), 0.13, 1.2, 0.4, (0.6, 0.5, 0.45)),
+        "message-new-instant": seq((1046.50, 1567.98), 0.09, 0.8, 0.25, (0.7, 1.0)),
+        "power-plug": seq((659.25, 987.77), 0.09, 0.5, 0.14),
+        "power-unplug": seq((987.77, 659.25), 0.09, 0.5, 0.14, (1.0, 0.8)),
+        "battery-low": seq((987.77, 783.99, 659.25), 0.14, 0.5, 0.14),
+        "audio-volume-change": seq((880.00,), 0.0, 0.12, 0.03, tail=0.05),
+        "device-added": seq((659.25, 987.77), 0.07, 0.35, 0.09),
+        "device-removed": seq((987.77, 659.25), 0.07, 0.35, 0.09),
+        "dialog-warning": seq((587.33, 587.33), 0.16, 0.6, 0.16, (1.0, 0.7)),
+        "complete": seq((783.99, 1046.50, 1318.51), 0.07, 0.5, 0.14),
+    }
+
+
+# Notification tones, chosen on their own in Themes > Sounds (they replace just
+# the notification sound of whichever sound theme is in use).
+def tones():
+    def one(freqs, gap, partials, decay, peak=0.6, lp=None, glide=None):
+        buf = np.zeros(int(RATE * (gap * len(freqs) + 1.2)))
+        for i, f in enumerate(freqs):
+            place(buf, note(f, 1.0, attack=0.002, decay=decay, partials=partials), i * gap)
+        if lp:
+            buf = lowpass(buf, lp)
+        return finish(reverb(buf, 0.5, 0.14), peak)
+
+    def bubble():
+        t = t_of(0.35)
+        f = 420 + 900 * (1 - np.exp(-t * 22))
+        x = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t / 0.07) * np.minimum(1, t / 0.004)
+        buf = np.zeros(int(RATE * 0.9))
+        place(buf, x, 0)
+        place(buf, 0.6 * x, 0.12)
+        return finish(reverb(buf, 0.4, 0.12), 0.55)
+
+    def drop():
+        t = t_of(0.5)
+        f = 1800 * np.exp(-t * 9) + 500
+        x = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t / 0.09) * np.minimum(1, t / 0.002)
+        return finish(reverb(x, 0.5, 0.18), 0.5)
+    return {
+        "glass": notification(),
+        "chime": one((1318.51, 1760.00, 2093.00), 0.11, BELL, 0.35),
+        "marimba": one((783.99, 1174.66), 0.1, VOICES["marimba"][2], 0.14, lp=5200),
+        "crystal": one((2093.00, 2637.02), 0.08, VOICES["crystal"][2], 0.4),
+        "retro": one((1046.50, 1318.51, 1567.98), 0.07, VOICES["retro"][2], 0.07, lp=3600),
+        "bubble": bubble(),
+        "drop": drop(),
+        "pulse": one((659.25, 659.25), 0.18, ((1, 1.0), (2, 0.2)), 0.12, lp=3000),
+    }
+
+
+def write_into(folder, name, x):
+    global OUT
+    keep = OUT
+    OUT = os.path.join(os.path.dirname(keep), folder)
+    try:
+        write(name, x)
+    finally:
+        OUT = keep
+
+
+def themes():
+    base = os.path.dirname(OUT)
+    for voice, (folder, title, *_rest) in VOICES.items():
+        print(f"{title} -> {folder}")
+        for name, x in theme_sounds(voice).items():
+            write_into(folder, name, x)
+        for alias in ("message-new-email", "message", "dialog-information"):
+            link = os.path.join(base, folder, "stereo", alias + ".oga")
+            if not os.path.islink(link):
+                os.symlink("message-new-instant.oga", link)
+        with open(os.path.join(base, folder, "index.theme"), "w") as f:
+            f.write(f"[Sound Theme]\nName={title}\nComment=FendarOS sounds, {voice} voice\n"
+                    "Inherits=fendaros,ocean,freedesktop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n")
+    print("Notification tones -> fendaros-tones")
+    for name, x in tones().items():
+        write_into("fendaros-tones", name, x)
+
+
 def main(only=()):
     print("FendarOS sounds ->", OUT)
+    if only == ("themes",):
+        themes()
+        return
     if only:
         extra = {"birthday-song": birthday_song}
         for name in only:
@@ -243,6 +356,7 @@ def main(only=()):
     with open(os.path.join(OUT, "index.theme"), "w") as f:
         f.write("[Sound Theme]\nName=FendarOS\nComment=Calm FendarOS sounds\n"
                 "Inherits=ocean,freedesktop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n")
+    themes()
 
 
 if __name__ == "__main__":

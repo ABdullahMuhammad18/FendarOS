@@ -16,7 +16,7 @@ Window {
     id: win
 
     required property var backend
-    readonly property color accent: "#8b5cf6"
+    readonly property color accent: Kirigami.Theme.highlightColor
     readonly property real u: Kirigami.Units.gridUnit
 
     width: Math.round(u * 38)
@@ -49,13 +49,25 @@ Window {
         list.positionViewAtEnd();
     }
 
-    Component.onCompleted: showMe()
-    onActiveChanged: if (!active && !backend.busy && !backend.downloading) hideTimer.start()
+    Component.onCompleted: {
+        showMe();
+        if (backend.talkOnStart) talkTimer.start();
+    }
+    Timer { id: talkTimer; interval: 350; onTriggered: win.talk() }
+    property bool voiceOffer: false
+    function talk() {
+        if (!backend.ready) return;
+        if (!backend.voiceReady) { voiceOffer = true; return; }
+        backend.listen();
+    }
+    onActiveChanged: if (!active && !backend.busy && !backend.downloading && !backend.voiceDownloading && !backend.listening) hideTimer.start()
     Timer { id: hideTimer; interval: 250; onTriggered: if (!win.active) win.visible = false }
 
     Connections {
         target: win.backend
         function onToggled() { win.visible && win.active ? win.visible = false : win.showMe() }
+        function onTalkRequested() { win.showMe(); talkTimer.start(); }
+        function onHeard(text) { field.text = text; win.send(text) }
         function onToken(text) {
             if (chat.count) {
                 chat.setProperty(chat.count - 1, "text", text);
@@ -115,18 +127,29 @@ Window {
                 Orb {
                     Layout.preferredWidth: u * 2.2
                     Layout.preferredHeight: u * 2.2
-                    busy: win.backend.busy
+                    busy: win.backend.busy || win.backend.listening === "understanding"
+                    level: win.backend.listening === "listening" ? win.backend.level : 0
                 }
                 QQC2.TextField {
                     id: field
                     Layout.fillWidth: true
                     font.pixelSize: Math.round(u * 1.05)
-                    placeholderText: win.backend.ready ? "Ask anything, or tell me what to do…" : "Download the assistant below to start"
+                    placeholderText: win.backend.listening === "listening" ? "Listening… say what you want"
+                                   : win.backend.listening === "understanding" ? "Getting what you said…"
+                                   : win.backend.ready ? "Ask anything, or tell me what to do…" : "Download the assistant below to start"
                     enabled: win.backend.ready
                     background: Item {}
                     color: "white"
                     placeholderTextColor: Qt.rgba(1, 1, 1, 0.5)
                     onAccepted: win.send(text)
+                }
+                QQC2.ToolButton {
+                    visible: win.backend.ready && !win.backend.busy
+                    icon.name: win.backend.listening ? "media-playback-stop" : "audio-input-microphone"
+                    icon.color: win.backend.listening === "listening" ? "#f87171" : "white"
+                    QQC2.ToolTip.text: win.backend.listening ? "Stop listening" : "Talk (Win+Shift+C)"
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: win.talk()
                 }
                 QQC2.ToolButton {
                     visible: win.backend.busy
@@ -196,6 +219,33 @@ Window {
                 }
             }
 
+            // ---- talking needs a one-time download
+            RowLayout {
+                visible: win.voiceOffer && !win.backend.voiceReady && win.backend.ready
+                Layout.fillWidth: true
+                spacing: u * 0.6
+                Kirigami.Icon { source: "audio-input-microphone"; color: "white"; isMask: true; Layout.preferredWidth: u * 1.4; Layout.preferredHeight: u * 1.4 }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: "white"
+                    text: win.backend.voiceDownloading ? "Getting ready to listen… " + win.backend.voiceProgress
+                          : "To talk to me, I need a one-time download (about 150 MB). After that it works offline, and what you say never leaves this PC."
+                }
+                QQC2.Button {
+                    visible: !win.backend.voiceDownloading
+                    text: "Download"
+                    icon.name: "download"
+                    highlighted: true
+                    onClicked: win.backend.downloadVoice()
+                }
+                QQC2.BusyIndicator { visible: win.backend.voiceDownloading; running: visible; implicitWidth: u * 1.6; implicitHeight: u * 1.6 }
+            }
+            Connections {
+                target: win.backend
+                function onVoiceChanged() { if (win.voiceOffer && win.backend.voiceReady) { win.voiceOffer = false; win.backend.listen(); } }
+            }
+
             // ---- ideas, before the first question
             Flow {
                 visible: win.backend.ready && chat.count === 0
@@ -261,7 +311,7 @@ Window {
                             implicitWidth: noteRow.implicitWidth + u
                             implicitHeight: noteRow.implicitHeight + u * 0.4
                             radius: height / 2
-                            color: Qt.rgba(0.545, 0.361, 0.965, 0.25)
+                            color: Qt.rgba(win.accent.r, win.accent.g, win.accent.b, 0.25)
                             RowLayout {
                                 id: noteRow
                                 anchors.centerIn: parent
@@ -288,6 +338,19 @@ Window {
     component Orb: Item {
         id: orb
         property bool busy: false
+        property real level: 0
+        // listening: a ring that grows with your voice
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width * (1.05 + orb.level * 0.5)
+            height: width
+            radius: width / 2
+            color: "transparent"
+            border.width: 2
+            border.color: "#f0abfc"
+            opacity: orb.level > 0.02 ? 0.85 : 0
+            Behavior on width { NumberAnimation { duration: 90 } }
+        }
         Rectangle {
             anchors.fill: parent
             radius: width / 2

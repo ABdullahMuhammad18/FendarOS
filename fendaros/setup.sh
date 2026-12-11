@@ -345,7 +345,11 @@ setup_boot() {
     [[ $CHROOT -eq 1 ]] || systemctl daemon-reload >/dev/null 2>&1 || true
     systemctl enable fendaros-boot-ok.service fendaros-boot-screens.path >/dev/null 2>&1 || true
     /usr/local/sbin/fendaros-boot-screens sync || warn "The login screen hand-off could not be set up."
-    chmod 0755 /etc/grub.d/05_fendaros_recovery /etc/initramfs-tools/hooks/fendaros-fonts 2>/dev/null || true
+    chmod 0755 /etc/grub.d/05_fendaros_recovery /etc/grub.d/42_fendaros_undo /etc/initramfs-tools/hooks/fendaros-fonts 2>/dev/null || true
+    # Restore points before updates (Timeshift), and "Undo the last update" in
+    # the boot menu: set up, and the first one made in the background.
+    systemctl enable fendaros-restore-points.service >/dev/null 2>&1 || true
+    if [[ $CHROOT -eq 0 ]]; then systemctl start --no-block fendaros-restore-points.service >/dev/null 2>&1 || true; fi
     # GRUB reads its theme before the root filesystem is mounted, so it lives in /boot.
     mkdir -p /boot/grub/themes
     rm -rf /boot/grub/themes/fendaros
@@ -396,13 +400,16 @@ EOF
     # (Windows keeps local time there; read as UTC, the clock is hours behind and
     # signed updates are refused as "Not live until ...".)
     systemctl enable systemd-timesyncd.service >/dev/null 2>&1 || true
+    chmod 0755 /etc/NetworkManager/dispatcher.d/90-fendaros-timezone 2>/dev/null || true
     if [[ $CHROOT -eq 0 ]]; then
         timedatectl set-local-rtc 0 >/dev/null 2>&1 || true
         timedatectl set-ntp true >/dev/null 2>&1 || true
+        # automatic time zone (on unless turned off): look it up now, in the background
+        ( /usr/local/sbin/fendaros-timezone check --force >/dev/null 2>&1 & )
     fi
     systemctl enable fstrim.timer >/dev/null 2>&1 || true
     if systemctl list-unit-files thermald.service >/dev/null 2>&1; then systemctl enable thermald.service >/dev/null 2>&1 || true; fi
-    ok "zram swap, SSD trim, thermal control, clock set from the internet"
+    ok "zram swap, SSD trim, thermal control, clock and time zone set automatically"
 }
 
 # ------------------------------------------------------------------ security
