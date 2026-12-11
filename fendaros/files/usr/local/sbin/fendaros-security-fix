@@ -6,7 +6,7 @@ case "${1:-}" in
     firewall)
         sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
         systemctl enable --now ufw.service >/dev/null 2>&1
-        ufw --force enable >/dev/null && /usr/local/sbin/fendaros-firewall >/dev/null 2>&1 || true ;;
+        if ufw --force enable >/dev/null; then /usr/local/sbin/fendaros-firewall >/dev/null 2>&1 || true; fi ;;
     auto-updates)
         command -v unattended-upgrade >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades >/dev/null
         printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\nAPT::Periodic::AutocleanInterval "7";\n' \
