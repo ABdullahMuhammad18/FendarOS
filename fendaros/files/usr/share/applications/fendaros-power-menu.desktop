@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Power Menu
+GenericName=Shut down, restart or sleep
+Comment=Shut down, restart, sleep, log out or lock (Win+Esc)
+Exec=/usr/local/bin/fendaros-power-menu
+Icon=system-shutdown
+Categories=System;
+Keywords=shut down;shutdown;turn off;power off;restart;reboot;sleep;suspend;log out;logout;sign out;power;
+X-KDE-Shortcuts=Meta+Esc
+StartupNotify=false
+Actions=shutdown;restart;
+
+[Desktop Action shutdown]
+Name=Shut Down…
+Exec=/usr/local/bin/fendaros-power-menu shutdown
+
+[Desktop Action restart]
+Name=Restart…
+Exec=/usr/local/bin/fendaros-power-menu restart

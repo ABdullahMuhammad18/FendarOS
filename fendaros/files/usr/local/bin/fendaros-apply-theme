@@ -120,9 +120,9 @@ mkdir -p "$CONF/Kvantum"
 printf '[General]\ntheme=%s\n' "$KV" > "$CONF/Kvantum/kvantum.kvconfig"
 
 # the accent first: applying a colour scheme tints it with the accent colour set
+# (plasma-apply-colorscheme --accent-color would only tint the scheme in use)
 "$KW" --file kdeglobals --group General --key AccentColor "$RGB1"
-plasma-apply-colorscheme --accent-color "$HEX1" "$SCHEME" >/dev/null 2>&1 \
-    || plasma-apply-colorscheme "$SCHEME" >/dev/null 2>&1 || true
+plasma-apply-colorscheme "$SCHEME" >/dev/null 2>&1 || true
 plasma-apply-desktoptheme "$PLASMA" >/dev/null 2>&1 || true
 plasma-apply-cursortheme breeze_cursors >/dev/null 2>&1 || true
 "$KW" --file kdeglobals --group KDE --key widgetStyle "$STYLE"

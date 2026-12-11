@@ -6,6 +6,7 @@
 //   [ Display ---------------------------------------- ]
 //   [ Sound ------------------------------------------ ]
 //   [ Now playing (when something plays)               ]
+//   [ Power: Lock  Sleep  Restart  Shut Down        … ]
 //
 // Each part is loaded on its own, so a missing piece (say, no Bluetooth
 // support installed) never takes the rest of Control Center down.
@@ -202,5 +203,19 @@ Item {
         Loader { Layout.fillWidth: true; source: "DisplayBlock.qml"; visible: item !== null && item.shown }
         Loader { Layout.fillWidth: true; source: "SoundBlock.qml"; visible: item !== null && item.shown }
         Loader { Layout.fillWidth: true; source: "NowPlaying.qml"; visible: item !== null && item.shown }
+        Loader {
+            id: powerLoader
+            Layout.fillWidth: true
+            source: "PowerBlock.qml"
+            visible: item !== null && item.shown
+            Connections {
+                target: powerLoader.item
+                function onDone() { root.expanded = false }
+                function onMenu() {
+                    root.expanded = false;
+                    run.command("/usr/local/bin/fendaros-power-menu");
+                }
+            }
+        }
     }
 }

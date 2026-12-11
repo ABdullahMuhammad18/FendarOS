@@ -75,6 +75,7 @@ jobs:
             test -x /usr/local/bin/fendaros-timesup && test -f /usr/share/fendaros/screentime/TimesUp.qml   # app limits and Downtime
             test -x /usr/local/bin/fendaros-widgets && grep -q "^X-KDE-Shortcuts=Meta+W" /usr/share/applications/fendaros-widgets.desktop && grep -q "^Overview=Meta+Tab," /etc/skel/.config/kglobalshortcutsrc   # widgets (Win+W)
             test -x /usr/local/bin/fendaros-clipboard && grep -q "^X-KDE-Shortcuts=Meta+V" /usr/share/applications/fendaros-clipboard.desktop   # clipboard history (Win+V)
+            test -x /usr/local/bin/fendaros-power-menu && grep -q "^X-KDE-Shortcuts=Meta+Esc" /usr/share/applications/fendaros-power-menu.desktop && test -f /usr/share/plasma/plasmoids/org.fendaros.controlcenter/contents/ui/PowerBlock.qml   # power menu (Win+Esc, Control Center)
             test -x /usr/local/bin/fendaros-themes && for w in Ocean Aurora Rose Ember Forest Graphite Dunes Orbit; do test -s /usr/share/wallpapers/FendarOS-$w/contents/images_dark/1920x1080.jpg; done && for t in marimba crystal retro tones; do test -d /usr/share/sounds/fendaros-$t/stereo; done   # Themes: wallpapers, sounds
             grep -q "^\[voice\]" /usr/share/fendaros/assistant/brain.conf && grep -q "Meta+Shift+C" /usr/share/applications/fendaros-assistant.desktop   # talk to the Assistant
             grep -q "releases/download/updates" packaging/fendaros.sources   # the fresh update source

@@ -26,6 +26,9 @@ _launch=Meta+W
 [services][fendaros-clipboard.desktop]
 _launch=Meta+V
 
+[services][fendaros-power-menu.desktop]
+_launch=Meta+Esc
+
 [services][systemsettings.desktop]
 _launch=Meta+I
 

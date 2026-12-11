@@ -4,6 +4,7 @@ fendaros-security | Security Center | One place that shows how safe your PC is (
 edit-undo | Undo an update | Before each update, FendarOS keeps a restore point of the system (your files are never touched; the last 3 are kept). If an update causes trouble, use Undo the last update in the Security Center, or pick it in the boot menu.
 fendaros-themes | Themes | Seven colours for the whole system (Violet, Ocean, Aurora, Rose, Ember, Forest, Graphite), each with its own wallpaper, plus Dunes and Orbit. Pick a sound theme (FendarOS, Marimba, Crystal, Retro) and your own notification sound.
 fendaros-widgets | Widgets (Win+W) | Weather for where you are, a calendar, what's playing, battery, storage, today's screen time and a quick note, at a glance. Choose which ones show with the pencil.
+system-shutdown | Power in Control Center (Win+Esc) | Lock, Sleep, Restart and Shut Down are now at the bottom of Control Center. Win+Esc (or Ctrl+Alt+Delete) opens the power menu from anywhere.
 edit-paste | Clipboard history (Win+V) | The last things you copied, ready to copy again. Search them, and pin the ones you use often.
 audio-input-microphone | Talk to the Assistant | Press Win+Shift+C (or the microphone in the Assistant) and say what you want. Speech is understood on this PC, offline, after a one-time download.
 fendaros-screentime | App limits and Downtime | In Screen Time → Limits, choose how long you want to use an app each day, and set quiet hours when only the apps you allow can be used.

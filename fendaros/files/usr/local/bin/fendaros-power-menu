@@ -1,0 +1,20 @@
+#!/bin/bash
+# FendarOS power menu: Sleep, Restart, Shut Down, Log Out and Lock in one
+# screen. Opened by Win+Esc (also Ctrl+Alt+Delete), by "All options" under
+# Power in Control Center, or by searching "shut down".
+#   fendaros-power-menu            everything
+#   fendaros-power-menu shutdown   Shut Down first (also: restart, logout)
+set -u
+case "${1:-all}" in
+    shutdown) m=promptShutDown ;;
+    restart) m=promptReboot ;;
+    logout) m=promptLogout ;;
+    *) m=promptAll ;;
+esac
+# Plasma's own screen for this (FendarOS's look); it starts on request.
+busctl --user call org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt "$m" 2>/dev/null && exit 0
+dbus-send --session --type=method_call --dest=org.kde.LogoutPrompt /LogoutPrompt "org.kde.LogoutPrompt.$m" 2>/dev/null && exit 0
+greeter="$(find /usr/lib/x86_64-linux-gnu/libexec /usr/libexec -name ksmserver-logout-greeter -type f 2>/dev/null | head -n 1)"
+[[ -n "$greeter" ]] && exec "$greeter"
+echo "The power menu is not available (Plasma's logout screen is missing)." >&2
+exit 1
