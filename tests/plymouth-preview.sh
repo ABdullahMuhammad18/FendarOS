@@ -24,11 +24,15 @@ fails=0
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 
 XPID=""
-cleanup() { plymouth quit 2>/dev/null || true; [[ -n "$XPID" ]] && kill "$XPID" 2>/dev/null || true; rm -rf "$THEMES"/fendaros-t-*; }
+cleanup() {
+    plymouth quit 2>/dev/null || true
+    if [[ -n "$XPID" ]]; then kill "$XPID" 2>/dev/null || true; fi
+    rm -rf "$THEMES"/fendaros-t-*
+}
 trap cleanup EXIT
 
 start_x() {   # start_x WxH
-    [[ -n "$XPID" ]] && { kill "$XPID" 2>/dev/null || true; wait "$XPID" 2>/dev/null || true; }
+    if [[ -n "$XPID" ]]; then kill "$XPID" 2>/dev/null || true; wait "$XPID" 2>/dev/null || true; fi
     export DISPLAY=:91
     Xvfb "$DISPLAY" -screen 0 "${1}x24" -nolisten tcp >/dev/null 2>&1 &
     XPID=$!
