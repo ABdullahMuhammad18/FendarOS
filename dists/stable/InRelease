@@ -1,0 +1,38 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: amd64 all
+Codename: stable
+Components: main
+Date: Sat, 12 Dec 2026 16:44:49 +0000
+Description: FendarOS updates
+Label: FendarOS
+Origin: FendarOS
+Suite: stable
+MD5Sum:
+ 2cbbfba9c3dc2963e840eba88d04ff39             2590 main/binary-all/Packages
+ 83c82367aba31bdbbedf12ca499c8135             1408 main/binary-all/Packages.gz
+ 2cbbfba9c3dc2963e840eba88d04ff39             2590 main/binary-amd64/Packages
+ 83c82367aba31bdbbedf12ca499c8135             1408 main/binary-amd64/Packages.gz
+SHA1:
+ 8d91f0c5791b00bc211972b78c5da5c104bb9667             2590 main/binary-all/Packages
+ a385140ed8b1bf833417b3ec5260650ffd801f17             1408 main/binary-all/Packages.gz
+ 8d91f0c5791b00bc211972b78c5da5c104bb9667             2590 main/binary-amd64/Packages
+ a385140ed8b1bf833417b3ec5260650ffd801f17             1408 main/binary-amd64/Packages.gz
+SHA256:
+ bac9f91a268d4cdbcfa16c8f18c3dc8404f264b17652b56021d5c3fdf8e22b36             2590 main/binary-all/Packages
+ 815bd60f07621892814ee39e0462e9d9e45db0441070aefcaccc26ae11e3e97d             1408 main/binary-all/Packages.gz
+ bac9f91a268d4cdbcfa16c8f18c3dc8404f264b17652b56021d5c3fdf8e22b36             2590 main/binary-amd64/Packages
+ 815bd60f07621892814ee39e0462e9d9e45db0441070aefcaccc26ae11e3e97d             1408 main/binary-amd64/Packages.gz
+SHA512:
+ 605adc81d62181977c998e048b4fbd0cd50f868c6bcd5b6d6c6b02333e21c58dee11349fd61b377bf6c28c45c5803b236eabf19f13b84053f7a0f8f3e6546d7b             2590 main/binary-all/Packages
+ 9410e9eeeacca9d1e30bf9d8bcff20269f91001d62d27897014d43096d10e85ce55ebfc63ba3459b1b21b25d0a0519fab4a1788db2345a289692f9a8f9d346b1             1408 main/binary-all/Packages.gz
+ 605adc81d62181977c998e048b4fbd0cd50f868c6bcd5b6d6c6b02333e21c58dee11349fd61b377bf6c28c45c5803b236eabf19f13b84053f7a0f8f3e6546d7b             2590 main/binary-amd64/Packages
+ 9410e9eeeacca9d1e30bf9d8bcff20269f91001d62d27897014d43096d10e85ce55ebfc63ba3459b1b21b25d0a0519fab4a1788db2345a289692f9a8f9d346b1             1408 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQTcSl72/07/rA9a9mJnQu4neRi5gwUCax16AQAKCRBnQu4neRi5
+g5lyAQCqx1dAR39oDDclSsBw8H5HiSy/ZU/Sk5oBDCNvQjFgxwEAwy+gOAXfLYSB
+0g+yxkqdI5nS+cFuPOjfGXhL1nPWpAs=
+=fCaK
+-----END PGP SIGNATURE-----
