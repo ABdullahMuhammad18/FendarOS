@@ -1,13 +1,22 @@
 [Unit]
 Description=FendarOS: set up restore points and make the first one
-After=graphical.target
+# Started by fendaros-restore-points.timer, well after start-up, and only on
+# mains power. The first copy of the system is big, so it is made gently:
+# disk use is capped and it gives way to everything else, so the PC stays
+# responsive. If it is stopped half-way, the next run carries on.
 ConditionPathExists=/usr/bin/timeshift
+ConditionACPower=true
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/fendaros-restore-point first
 Nice=19
+CPUWeight=5
+IOWeight=10
 IOSchedulingClass=idle
-
-[Install]
-WantedBy=graphical.target
+IOReadBandwidthMax=/ 40M
+IOWriteBandwidthMax=/ 30M
+IOReadIOPSMax=/ 1500
+IOWriteIOPSMax=/ 1000
+# shutting down never waits for it
+TimeoutStopSec=10s

@@ -1,0 +1,10 @@
+[Unit]
+Description=FendarOS: make the first restore point, some time after start-up
+
+[Timer]
+OnBootSec=20min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

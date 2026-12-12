@@ -12,7 +12,8 @@ files in /home) made before updates, so a bad update can be undone.
     fendaros-restore-point apt-hook         (apt) before packages are updated
 
 Made with Timeshift (rsync, on the system disk). FendarOS keeps the 3 newest
-it made; its first one takes a few minutes, later ones only copy changes. Not
+it made; its first one takes a while (made gently, in the background, some
+time after you sign in, on mains power), later ones only copy changes. Not
 copied: /home, VM disks, Flatpak apps, caches. Status for the Security Center:
 /var/lib/fendaros/restore-points.json.
 """
@@ -31,8 +32,10 @@ TAG = "FendarOS:"                   # start of the comment on restore points mad
 STATUS = "/var/lib/fendaros/restore-points.json"
 CONFIG = "/etc/timeshift/timeshift.json"
 LOCK = "/run/fendaros-restore-point.lock"
-MIN_FREE_FIRST = 15 * 1024 ** 3     # free space needed for the first one
+MIN_FREE_FIRST = 15 * 1024 ** 3     # free space needed for the first one, at the least
 MIN_FREE_LATER = 5 * 1024 ** 3
+KEEP_FREE = 10 * 1024 ** 3          # always left free on the system disk after the copy
+SYNC = "/timeshift/snapshots/.sync"  # Timeshift's working copy (an interrupted one carries on)
 EXCLUDE = ["/home/**", "/root/**", "/var/cache/**", "/var/tmp/**", "/var/log/journal/**",
            "/var/lib/flatpak/**", "/var/lib/libvirt/images/**", "/var/lib/docker/**",
            "/swapfile", "/swap.img", "/timeshift/**"]
@@ -57,6 +60,45 @@ def sh(*cmd, timeout=None):
 def free_bytes():
     st = os.statvfs("/")
     return st.f_bavail * st.f_frsize
+
+
+def du(*paths, exclude=()):
+    """Bytes used by these folders on the system disk (du, gently)."""
+    paths = [p for p in paths if os.path.exists(p)]
+    if not paths:
+        return 0
+    cmd = ["nice", "-n", "19", "ionice", "-c3", "du", "-sxbc"] + [f"--exclude={e}" for e in exclude] + paths
+    out = sh(*cmd).stdout.strip().splitlines()
+    try:
+        return int(out[-1].split()[0]) if out else 0
+    except ValueError:
+        return 0
+
+
+def first_copy_size():
+    """Roughly how much the first restore point copies: the system disk's
+    folders, without /home and the other folders left out (see EXCLUDE)."""
+    skip = {"home", "root", "proc", "sys", "dev", "run", "tmp", "mnt", "media", "lost+found",
+            "timeshift", "swapfile", "swap.img", "snap"}
+    tops = [os.path.join("/", n) for n in os.listdir("/") if n not in skip and not os.path.islink(os.path.join("/", n))]
+    return du(*tops, exclude=[e.rstrip("*").rstrip("/") for e in EXCLUDE if e.endswith("/**")])
+
+
+def room_for_first():
+    """(enough room?, needed bytes): the whole first copy, less what an
+    interrupted one already copied, and KEEP_FREE left over afterwards."""
+    size = first_copy_size()
+    done = du(SYNC) if os.path.isdir(SYNC) else 0
+    need = max(MIN_FREE_FIRST, size - done + KEEP_FREE)
+    return free_bytes() >= need, need
+
+
+def give_back_space():
+    """No restore point yet and no room to finish one: remove the unfinished
+    copy so it does not keep the space."""
+    if os.path.isdir(SYNC) and not points():
+        say("removing the unfinished first copy to give the space back")
+        shutil.rmtree(SYNC, ignore_errors=True)
 
 
 def write_status(points, paused=None):
@@ -156,9 +198,14 @@ def make(comment, min_gap_hours=0):
             newest = dt.datetime.strptime(have[-1]["name"], "%Y-%m-%d_%H-%M-%S")
             if dt.datetime.now() - newest < dt.timedelta(hours=min_gap_hours):
                 return False        # one was made recently enough
-        need = MIN_FREE_LATER if have else MIN_FREE_FIRST
-        if free_bytes() < need:
-            say(f"paused: less than {need // 1024 ** 3} GB free on the system disk")
+        if have:
+            enough, need = free_bytes() >= MIN_FREE_LATER, MIN_FREE_LATER
+        else:
+            enough, need = room_for_first()
+        if not enough:
+            say(f"paused: needs {need / 1024 ** 3:.0f} GB free on the system disk (has {free_bytes() / 1024 ** 3:.0f} GB)")
+            if not have:
+                give_back_space()
             refresh(paused="low-space")
             return False
         say("making a restore point" + ("" if have else " (the first one takes a few minutes)") + "…")

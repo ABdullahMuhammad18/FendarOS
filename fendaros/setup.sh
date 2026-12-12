@@ -347,9 +347,15 @@ setup_boot() {
     /usr/local/sbin/fendaros-boot-screens sync || warn "The login screen hand-off could not be set up."
     chmod 0755 /etc/grub.d/05_fendaros_recovery /etc/grub.d/42_fendaros_undo /etc/initramfs-tools/hooks/fendaros-fonts 2>/dev/null || true
     # Restore points before updates (Timeshift), and "Undo the last update" in
-    # the boot menu: set up, and the first one made in the background.
-    systemctl enable fendaros-restore-points.service >/dev/null 2>&1 || true
-    if [[ $CHROOT -eq 0 ]]; then systemctl start --no-block fendaros-restore-points.service >/dev/null 2>&1 || true; fi
+    # the boot menu. The first one is made by a timer, 20 minutes after start-up
+    # and only on mains power, never at start-up or during an update (in 1.0.34
+    # it ran at start-up and kept the disk so busy the login screen took minutes).
+    systemctl disable fendaros-restore-points.service >/dev/null 2>&1 || true
+    systemctl enable fendaros-restore-points.timer >/dev/null 2>&1 || true
+    if [[ $CHROOT -eq 0 ]]; then
+        systemctl stop fendaros-restore-points.service >/dev/null 2>&1 || true
+        systemctl start fendaros-restore-points.timer >/dev/null 2>&1 || true
+    fi
     # GRUB reads its theme before the root filesystem is mounted, so it lives in /boot.
     mkdir -p /boot/grub/themes
     rm -rf /boot/grub/themes/fendaros

@@ -1,5 +1,6 @@
 # What's new in the newest FendarOS update: shown in Welcome → What's new.
 # One change per line: icon | title | text
+speedometer | Quick start-up again | The first restore point no longer starts while the PC is starting up, so the login screen comes straight up again. It is now made gently, 20 minutes after start-up and only on mains power, and only if there is room for the whole copy.
 fendaros-security | Security Center | One place that shows how safe your PC is (firewall, updates, firmware, encryption, screen lock, backups and more) with a button to fix anything that isn't on. FendarOS is also harder to attack now: tighter kernel settings, and Firefox with tracking protection and HTTPS-only browsing.
 edit-undo | Undo an update | Before each update, FendarOS keeps a restore point of the system (your files are never touched; the last 3 are kept). If an update causes trouble, use Undo the last update in the Security Center, or pick it in the boot menu.
 fendaros-themes | Themes | Seven colours for the whole system (Violet, Ocean, Aurora, Rose, Ember, Forest, Graphite), each with its own wallpaper, plus Dunes and Orbit. Pick a sound theme (FendarOS, Marimba, Crystal, Retro) and your own notification sound.
