@@ -209,8 +209,10 @@ def make(comment, min_gap_hours=0):
             refresh(paused="low-space")
             return False
         say("making a restore point" + ("" if have else " (the first one takes a few minutes)") + "…")
+        # No --tags: Timeshift marks it "on demand" by itself, and Debian 13's
+        # Timeshift (24.06) refuses "--tags O" even though it lists O as valid.
         r = subprocess.run(["nice", "-n", "10", "ionice", "-c3", "timeshift", "--create", "--scripted",
-                            "--tags", "O", "--comments", f"{TAG} {comment}"], capture_output=True, text=True)
+                            "--comments", f"{TAG} {comment}"], capture_output=True, text=True)
         if r.returncode != 0:
             say("could not make it:", (r.stderr or r.stdout).strip().splitlines()[-1:] or "")
             refresh(paused="failed")

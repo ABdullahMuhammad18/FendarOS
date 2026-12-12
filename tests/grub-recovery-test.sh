@@ -84,5 +84,32 @@ assert m.planned_changes(data) == 2, m.planned_changes(data)
 assert m.planned_changes("VERSION 2\na=b\n\nnew - < 2.0 /y.deb\n") == 0
 PY
 
+# making a restore point: Timeshift is called the way Debian 13's Timeshift
+# (24.06) accepts. It refuses "--tags O", which 1.0.34 passed, so no restore
+# point was ever made.
+python3 - <<'PY' || fail "restore point: Timeshift command"
+import importlib.machinery, importlib.util, subprocess, tempfile, types
+l = importlib.machinery.SourceFileLoader("rp", "fendaros/files/usr/local/sbin/fendaros-restore-point")
+s = importlib.util.spec_from_loader("rp", l); m = importlib.util.module_from_spec(s); l.exec_module(m)
+calls = []
+def fake_run(cmd, **kw):
+    calls.append(list(cmd))
+    if "timeshift" in cmd and "--create" in cmd:
+        tags = cmd[cmd.index("--tags") + 1] if "--tags" in cmd else ""
+        ok = all(t.strip().upper() in ("B", "H", "D", "W", "M") for t in tags.split(",")) if tags else True
+        return types.SimpleNamespace(returncode=0 if ok else 1, stdout="", stderr="" if ok else "E: Expected values: O, B, H, D, W, M")
+    return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+m.subprocess.run = fake_run
+m.running_system = lambda: True
+m.configured = lambda: True
+m.points = lambda: []
+m.room_for_first = lambda: (True, 0)
+m.refresh = lambda paused=None: None
+m.LOCK = tempfile.mktemp()
+assert m.make("test"), "make() reported a failure"
+create = [c for c in calls if "--create" in c][0]
+assert "--comments" in create and create[create.index("--comments") + 1].startswith("FendarOS:"), create
+PY
+
 if (( fails )); then exit 1; fi
-echo "Boot menu after an unfinished start, Undo the last update, apt hook: OK"
+echo "Boot menu after an unfinished start, Undo the last update, apt hook, Timeshift command: OK"
